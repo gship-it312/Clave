@@ -1,0 +1,14 @@
+node_modules/
+build/
+dist/
+dev-dist/
+coverage/
+.aistudio/
+*.tsbuildinfo
+.DS_Store
+*.log
+.env*
+!.env.example
+android/app/src/main/assets/public/
+android/app/src/main/res/xml/config.xml
+bun.lock

@@ -1,0 +1,416 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Clave — Phase 12: Reliability, Input Accuracy and Platform Hardening</title>
+<style>
+  :root {
+    --bg: #ffffff;
+    --text: #1b1f24;
+    --muted: #5a6370;
+    --rule: #d9dde3;
+    --code-bg: #eef1f5;
+    --head-bg: #f3f5f8;
+    --accent: #1f4fd1;
+    --p0: #b3261e;
+    --p1: #8a5a00;
+    --p2: #3b5b8c;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #14171c;
+      --text: #e6e8eb;
+      --muted: #9aa3ad;
+      --rule: #2c323a;
+      --code-bg: #1f252c;
+      --head-bg: #1a1f26;
+      --accent: #8fb0ff;
+      --p0: #ff8a80;
+      --p1: #f0c36a;
+      --p2: #9db8e8;
+    }
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    font-size: 16px;
+    line-height: 1.65;
+  }
+  main {
+    max-width: 52rem;
+    margin: 0 auto;
+    padding: 2.5rem 1.25rem 4rem;
+  }
+  h1 { font-size: 1.9rem; line-height: 1.2; margin: 0 0 1.25rem; letter-spacing: -0.01em; }
+  h2 { font-size: 1.4rem; line-height: 1.3; margin: 2.75rem 0 0.75rem; padding-top: 1.25rem; border-top: 1px solid var(--rule); }
+  h3 { font-size: 1.12rem; line-height: 1.35; margin: 2.25rem 0 0.5rem; color: var(--accent); }
+  h3.wp { padding-top: 0.25rem; }
+  p { margin: 0.7rem 0; max-width: 46rem; }
+  ul, ol { margin: 0.5rem 0 0.9rem; padding-left: 1.4rem; max-width: 46rem; }
+  li { margin: 0.4rem 0; }
+  li > ul { margin-top: 0.3rem; }
+  code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+    font-size: 0.88em;
+    background: var(--code-bg);
+    padding: 0.1em 0.35em;
+    border-radius: 3px;
+    overflow-wrap: anywhere;
+  }
+  strong { font-weight: 650; }
+  .meta { margin: 0 0 1.5rem; color: var(--muted); }
+  .meta p { margin: 0.1rem 0; }
+  .meta strong { color: var(--text); }
+  .label { margin: 1.1rem 0 0.2rem; font-weight: 650; }
+  .scroll { overflow-x: auto; margin: 0.9rem 0 1.2rem; border: 1px solid var(--rule); border-radius: 4px; }
+  table { border-collapse: collapse; width: 100%; font-size: 0.93rem; line-height: 1.5; }
+  th, td { text-align: left; vertical-align: top; padding: 0.55rem 0.75rem; border-bottom: 1px solid var(--rule); }
+  th { background: var(--head-bg); font-weight: 650; white-space: nowrap; }
+  tr:last-child td { border-bottom: 0; }
+  td.nowrap { white-space: nowrap; }
+  .p0 { color: var(--p0); font-weight: 650; }
+  .p1 { color: var(--p1); font-weight: 650; }
+  .p2 { color: var(--p2); font-weight: 650; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  @media (max-width: 600px) {
+    main { padding-top: 1.5rem; }
+    h1 { font-size: 1.55rem; }
+    h2 { font-size: 1.25rem; }
+  }
+  @media print {
+    body { font-size: 11pt; }
+    main { max-width: none; padding: 0; }
+    h2, h3 { break-after: avoid; }
+    .scroll { overflow: visible; }
+  }
+</style>
+</head>
+<body>
+<main>
+
+<h1>Clave — Phase 12: Reliability, Input Accuracy and Platform Hardening</h1>
+
+<div class="meta">
+  <p><strong>Prepared for:</strong> Google AI Studio</p>
+  <p><strong>Project:</strong> Existing Clave application (baseline: clave__13_.zip)</p>
+  <p><strong>Document version:</strong> 1.0</p>
+  <p><strong>Date:</strong> 30 November 2026</p>
+  <p><strong>Status:</strong> Implementation specification</p>
+</div>
+
+<h2 id="purpose">1. Purpose</h2>
+<p>Phase 12 is a hardening pass over the current Clave build. It closes data-loss, input-accuracy, packaging and accessibility gaps found in a full audit of the code. It adds no learner-facing features.</p>
+<p><strong>Implementation principle.</strong> Make the smallest safe change that satisfies each work package. Do not rewrite Academy, the skill system, the exercise generators, the lesson catalogue or the visual identity. Each work package must be implementable, tested and shippable on its own.</p>
+
+<h2 id="context">2. Existing project context and constraints</h2>
+<ul>
+  <li>Stack: React 19, Vite 8, TypeScript, Tailwind CSS 4, vite-plugin-pwa (Workbox), Web Audio, Web MIDI. Local-first and offline-capable. No backend. No runtime AI dependency.</li>
+  <li>Persistence is browser localStorage only. Keys: <code>clave_practice_sessions_v1</code>, <code>clave_custom_pieces_v1</code>, <code>clave_completed_lessons_v1</code>, <code>clave_lesson_progress_v1</code>, <code>clave_learning_state_v1</code>, <code>clave_active_piece</code>, <code>clave_theme</code>, <code>clave_storage_schema_version</code>. <code>CURRENT_SCHEMA_VERSION</code> is 3.</li>
+  <li>Verification scripts: <code>npm run typecheck</code>, <code>npm run test:unit</code>, <code>npm run test:build</code>, <code>npm run test:browser</code>, and <code>npm run verify</code> (all of them).</li>
+  <li><code>test:unit</code> only discovers <code>tests/learning-*.test.ts</code>, <code>tests/phase[2-9]-*.test.ts</code>, <code>tests/phase10-*.test.ts</code> and <code>tests/phase11-static-safety.test.ts</code>. <strong>Every new test file in this phase MUST be named <code>tests/learning-remediation-&lt;topic&gt;.test.ts</code>.</strong> Any other name is silently never run. Tests use <code>node:test</code> and <code>node:assert/strict</code> and must not import React.</li>
+  <li><code>tests/phase11-static-safety.test.ts</code> fails if <code>src/</code> contains <code>eval(</code>, <code>new Function(</code>, <code>dangerouslySetInnerHTML</code>, <code>window.alert(</code> or <code>window.open(</code>.</li>
+  <li><code>vite.config.ts</code> carries comments that forbid modifying the <code>server.hmr</code> / <code>server.watch</code> block and removing the <code>copy-unbundled-src-assets</code> plugin. Leave both unchanged.</li>
+  <li>Quality bar to preserve: zero <code>any</code>, zero <code>@ts-ignore</code>, zero <code>console.*</code> in <code>src/</code>.</li>
+</ul>
+
+<h3 id="findings">Findings addressed by this phase</h3>
+<div class="scroll">
+<table>
+  <thead>
+    <tr><th>WP</th><th>Priority</th><th>Observed behaviour</th><th>Where</th></tr>
+  </thead>
+  <tbody>
+    <tr><td class="nowrap">12.1</td><td class="p0">P0</td><td><code>saveSession</code> returns the in-memory list even when every capped write fails. <code>markLessonCompleted</code>, <code>saveCustomPiece</code>, <code>deleteCustomPiece</code> ignore the write result. <code>recordLearningAttempt</code> ignores <code>saveLearningState</code>’s result. The UI shows progress that was never persisted.</td><td><code>src/storage/progressStore.ts</code>, <code>src/App.tsx</code></td></tr>
+    <tr><td class="nowrap">12.2</td><td class="p0">P0</td><td>No error boundary exists. A render error in any view blanks the whole app.</td><td><code>src/App.tsx</code>, <code>src/main.tsx</code></td></tr>
+    <tr><td class="nowrap">12.3</td><td class="p1">P1</td><td><code>readRawItems</code> returns an empty list when <code>JSON.parse</code> fails. <code>migrateStorage</code> and every <code>save*</code> then rewrite the key from that empty list, destroying unreadable data.</td><td><code>src/storage/progressStore.ts</code></td></tr>
+    <tr><td class="nowrap">12.4</td><td class="p1">P1</td><td>Piano keys are looked up by <code>e.key</code>, so they break on non-Latin layouts and flip octave with CapsLock. Space calls <code>preventDefault</code> in lessons and repertoire views regardless of target, blocking focused buttons.</td><td><code>src/App.tsx</code>, <code>src/utils/musicTheory.ts</code></td></tr>
+    <tr><td class="nowrap">12.5</td><td class="p1">P1</td><td><code>useWebMidi</code> discards <code>event.timeStamp</code>. Flow-mode judging reads <code>performance.now()</code> when the handler runs. <code>activeMidiNotes</code> lives in <code>App</code> state and only four components use <code>React.memo</code>, so each note re-renders the active view tree.</td><td><code>src/midi/useWebMidi.ts</code>, <code>src/hooks/usePracticeSession.ts</code>, <code>src/App.tsx</code></td></tr>
+    <tr><td class="nowrap">12.6</td><td class="p2">P2</td><td><code>toggleTheme</code>, <code>handlePostponeReview</code> and <code>handleUpdateLearningPrefs</code> run DOM or storage side effects inside <code>setState</code> updaters.</td><td><code>src/App.tsx</code></td></tr>
+    <tr><td class="nowrap">12.7</td><td class="p1">P1</td><td>No <code>navigator.storage.persist()</code> call and no <code>storage</code> event listener. Browsers may evict localStorage and two open tabs overwrite each other.</td><td><code>src/App.tsx</code>, <code>src/storage/</code></td></tr>
+    <tr><td class="nowrap">12.8</td><td class="p2">P2</td><td><code>tsconfig.json</code> has no <code>strict</code> and no <code>include</code>. Non-React code already compiles under <code>strict</code> with zero errors.</td><td><code>tsconfig.json</code></td></tr>
+    <tr><td class="nowrap">12.9</td><td class="p2">P2</td><td>Unused dependencies (<code>express</code>, <code>@types/express</code>, <code>dotenv</code>, <code>@google/genai</code>, <code>motion</code>, <code>autoprefixer</code>, <code>esbuild</code>). Both <code>bun.lock</code> and <code>package-lock.json</code>. Committed <code>dev-dist/</code> and <code>.aistudio/</code>. Spec PDFs and Markdown served from <code>public/assets/aistudio/</code>. No in-app credit for the CC BY 3.0 piano samples. Package still named <code>react-example</code>. <code>metadata.json</code> requests a server-side Gemini capability.</td><td>repository root, <code>public/</code></td></tr>
+    <tr><td class="nowrap">12.10</td><td class="p2">P2</td><td>Fonts load from Google’s CDN, so a first offline load uses system fonts. <code>devOptions.enabled</code> is true, so a service worker runs in dev.</td><td><code>index.html</code>, <code>vite.config.ts</code></td></tr>
+    <tr><td class="nowrap">12.11</td><td class="p2">P2</td><td>All seven views and about 225 KB of lesson source are imported eagerly. No <code>React.lazy</code> or <code>Suspense</code>.</td><td><code>src/App.tsx</code></td></tr>
+    <tr><td class="nowrap">12.12</td><td class="p2">P2</td><td><code>.mxl</code> (compressed MusicXML, the default export of MuseScore) is not accepted and fails with a confusing error.</td><td><code>src/utils/scoreImporters.ts</code>, <code>src/components/RepertoireLibrary.tsx</code></td></tr>
+    <tr><td class="nowrap">12.13</td><td class="p2">P2</td><td>No <code>aria-current</code> in <code>App.tsx</code>. Visible focus ring only on the brand button. No skip link. Mobile nav labels are 10 px.</td><td><code>src/App.tsx</code></td></tr>
+  </tbody>
+</table>
+</div>
+
+<h2 id="principles">3. Non-negotiable engineering principles</h2>
+
+<h3>3.1 Preserve data and architecture</h3>
+<p>Never rename or remove a storage key, change <code>CURRENT_SCHEMA_VERSION</code>, or change the shape of a persisted record unless a work package says so. Existing users’ data must load unchanged and the phase 8 storage tests must keep passing. Do not rename or move existing exports. Changes are additive.</p>
+
+<h3>3.2 Local-first</h3>
+<p>No network calls, no AI API calls, no analytics, no new services.</p>
+
+<h3>3.3 Type safety and static safety</h3>
+<p>No <code>any</code>, no <code>@ts-ignore</code>, no non-null assertions used to silence errors, no <code>console.*</code>. Narrow types properly.</p>
+
+<h3>3.4 Minimal diffs</h3>
+<p>Touch only the files a work package names or creates. No formatting-only changes and no drive-by refactors.</p>
+
+<h3>3.5 Tests with every change</h3>
+<p>Add the tests a work package lists in the same change. Put decision logic in pure functions so it can be tested without a DOM.</p>
+
+<h3>3.6 Dependencies</h3>
+<p>Add only <code>fflate</code> (12.12) and the three <code>@fontsource</code> packages (12.10). Pin exact versions and update <code>package-lock.json</code> only.</p>
+
+<h2 id="plan">4. Delivery plan</h2>
+<p>Implement in this order. P0 = data loss or blank screen. P1 = correctness or durability. P2 = quality, compliance, platform.</p>
+<div class="scroll">
+<table>
+  <thead>
+    <tr><th>Order</th><th>WP</th><th>Priority</th><th>Depends on</th></tr>
+  </thead>
+  <tbody>
+    <tr><td>1</td><td>12.1 Storage write-failure reporting</td><td class="p0">P0</td><td>none</td></tr>
+    <tr><td>2</td><td>12.2 Error boundaries</td><td class="p0">P0</td><td>none</td></tr>
+    <tr><td>3</td><td>12.3 Quarantine unreadable data</td><td class="p1">P1</td><td>12.2 (download helper)</td></tr>
+    <tr><td>4</td><td>12.4 Layout-independent keyboard input</td><td class="p1">P1</td><td>none</td></tr>
+    <tr><td>5</td><td>12.5 Hardware input timestamps</td><td class="p1">P1</td><td>none</td></tr>
+    <tr><td>6</td><td>12.6 Pure state updaters</td><td class="p2">P2</td><td>none</td></tr>
+    <tr><td>7</td><td>12.7 Persistent storage and cross-tab sync</td><td class="p1">P1</td><td>12.1</td></tr>
+    <tr><td>8</td><td>12.8 Strict TypeScript</td><td class="p2">P2</td><td>12.1 to 12.7</td></tr>
+    <tr><td>9</td><td>12.9 Repository hygiene, credits, README</td><td class="p2">P2</td><td>none</td></tr>
+    <tr><td>10</td><td>12.10 Self-hosted fonts and PWA dev flag</td><td class="p2">P2</td><td>none</td></tr>
+    <tr><td>11</td><td>12.11 Code splitting</td><td class="p2">P2</td><td>12.2</td></tr>
+    <tr><td>12</td><td>12.12 <code>.mxl</code> import</td><td class="p2">P2</td><td>none</td></tr>
+    <tr><td>13</td><td>12.13 App-shell accessibility</td><td class="p2">P2</td><td>12.11</td></tr>
+  </tbody>
+</table>
+</div>
+
+<h2 id="work-packages">5. Work Packages</h2>
+
+<!-- 12.1 -->
+<h3 class="wp" id="wp-12-1">Work Package 12.1 — Report storage write failures (P0)</h3>
+<p><strong>Objective.</strong> A failed write of progress data must never be silent.</p>
+<p class="label">Required changes</p>
+<ol>
+  <li>In <code>src/storage/progressStore.ts</code> add a module-level storage-health store. <code>type StorageHealth = { state: 'ok' | 'write-failed' | 'unavailable'; failedKeys: readonly string[] }</code>. Export <code>getStorageHealth()</code>, which returns a referentially stable object until the value changes (required by <code>useSyncExternalStore</code>), and <code>subscribeStorageHealth(listener): () =&gt; void</code>.</li>
+  <li>Keep an internal set of failed keys. <code>state</code> is <code>write-failed</code> while the set is non-empty. A later successful write to a key removes it. When <code>getSafeStorage()</code> returns null, report <code>unavailable</code> once.</li>
+  <li>Route the result of every write to <code>SESSIONS_KEY</code>, <code>CUSTOM_PIECES_KEY</code>, <code>COMPLETED_LESSONS_KEY</code>, <code>LESSON_PROGRESS_KEY</code> and <code>LEARNING_STATE_KEY</code> through an internal <code>reportWriteResult(key, ok)</code>. This includes <code>saveSession</code> (every capped attempt failing), <code>markLessonCompleted</code>, <code>saveCustomPiece</code>, <code>deleteCustomPiece</code>, <code>saveLearningState</code> and <code>saveLessonProgressMap</code>. Theme and active-piece writes stay silent.</li>
+  <li>Existing exported functions keep their signatures and return types.</li>
+  <li>Create <code>src/components/StorageStatusBanner.tsx</code> using <code>useSyncExternalStore</code>. It has <code>role='alert'</code>, amber styling consistent with <code>OfflineIndicator</code>, and dark-mode support. Text: “Your progress could not be saved on this device (browser storage is full or blocked). Export a backup from Metrics, then free up space.” Buttons: “Open Metrics” (prop <code>onOpenMetrics</code>) and “Dismiss” (dismissal resets at the next failure episode). Render it in <code>App.tsx</code> directly under the header.</li>
+</ol>
+<p class="label">Acceptance criteria</p>
+<ul>
+  <li>With <code>setItem</code> throwing <code>QuotaExceededError</code>, completing a session or lesson shows the banner. After writes succeed again it disappears.</li>
+  <li>Typecheck and <code>npm run test:unit</code> pass.</li>
+</ul>
+<p><strong>Tests</strong> — <code>tests/learning-remediation-storage-health.test.ts</code>, using the fake <code>localStorage</code> approach of <code>tests/phase8-storage.test.ts</code> with a throwing <code>setItem</code>. Assert: <code>saveSession</code> sets <code>write-failed</code> with <code>SESSIONS_KEY</code> in <code>failedKeys</code>; a later successful save returns to <code>ok</code>; <code>markLessonCompleted</code> and <code>saveCustomPiece</code> also flip the state; listeners fire once per state change, not once per write.</p>
+
+<!-- 12.2 -->
+<h3 class="wp" id="wp-12-2">Work Package 12.2 — Error boundaries (P0)</h3>
+<p><strong>Objective.</strong> A render error in one view must not blank the app or cut the learner off from their data.</p>
+<p class="label">Required changes</p>
+<ol>
+  <li>Create <code>src/components/ErrorBoundary.tsx</code>: a class component with props <code>{ children; label?: string; resetKey?: string | number }</code>, implementing <code>getDerivedStateFromError</code> and <code>componentDidCatch</code>. No console output. It resets when <code>resetKey</code> changes.</li>
+  <li>The fallback UI is self-contained (no other app components), dark-mode aware, <code>role='alert'</code>. It shows the heading “Something went wrong in {label}”, the error message in small muted text, and three buttons: “Try again” (clears the error), “Reload app” (<code>window.location.reload()</code>) and “Download backup”.</li>
+  <li>Create <code>src/utils/downloadBackup.ts</code> containing the Blob, object URL and anchor download logic for <code>exportProgressJson()</code> that currently sits inline in <code>MetricsDashboard.tsx</code> (around line 111). Use it from both <code>MetricsDashboard</code> and the fallback. Revoke the object URL after the click.</li>
+  <li>In <code>App.tsx</code> wrap the contents of <code>&lt;main&gt;</code> in <code>&lt;ErrorBoundary label={current view name} resetKey={view}&gt;</code>. Keep the header, both navs and <code>OfflineIndicator</code> outside it so navigation always works. In <code>src/main.tsx</code> wrap <code>&lt;App /&gt;</code> in an outer <code>ErrorBoundary</code>.</li>
+</ol>
+<p class="label">Acceptance criteria</p>
+<ul>
+  <li>Temporarily throwing inside <code>LessonsView</code> shows the fallback. Switching to another tab recovers. “Download backup” produces a valid backup file. Remove the temporary throw afterwards.</li>
+  <li>Typecheck and <code>npm run test:unit</code> pass. No automated test of the boundary itself is required.</li>
+</ul>
+
+<!-- 12.3 -->
+<h3 class="wp" id="wp-12-3">Work Package 12.3 — Preserve unreadable stored data (P1)</h3>
+<p><strong>Objective.</strong> Data that cannot be parsed must be quarantined, never overwritten.</p>
+<p class="label">Required changes</p>
+<ol>
+  <li>Add <code>quarantineRaw(storage, key, raw)</code> in <code>progressStore.ts</code>. It writes the raw string to <code>${key}__corrupt</code> only if that key does not already exist (the first corrupt copy is kept). It is wrapped in try/catch and ignores failures.</li>
+  <li>Call it from <code>readRawItems()</code> when <code>getItem</code> returns a non-empty string that fails <code>JSON.parse</code>, and from the parse-failure paths of <code>LEARNING_STATE_KEY</code> and <code>LESSON_PROGRESS_KEY</code>. Behaviour for valid data does not change.</li>
+  <li>Export <code>listQuarantinedKeys(): string[]</code> and <code>discardQuarantine(): void</code>.</li>
+  <li>In <code>MetricsDashboard</code>, near the backup controls, show a one-line notice when the list is non-empty: “Some saved data could not be read. A raw copy was kept on this device.” with buttons “Download raw copy” (use <code>downloadBackup.ts</code>; the file is a JSON object of key to string) and “Discard”.</li>
+  <li>Quarantine keys are not part of <code>exportProgressJson()</code>. Key names and schema version are unchanged.</li>
+</ol>
+<p class="label">Acceptance criteria</p>
+<ul>
+  <li>Setting <code>localStorage['clave_practice_sessions_v1'] = '{bad'</code> and completing a session leaves a <code>clave_practice_sessions_v1__corrupt</code> entry, saves the new session and shows the notice.</li>
+  <li>Valid data never creates a quarantine key.</li>
+</ul>
+<p><strong>Tests</strong> — <code>tests/learning-remediation-quarantine.test.ts</code> with the fake storage from <code>tests/phase8-storage.test.ts</code>: invalid JSON in <code>SESSIONS_KEY</code>, then <code>loadSessions()</code> and <code>saveSession(validRecord)</code>; assert the <code>__corrupt</code> key holds the original string and the new session is saved. Repeat for the learning-state key. Assert valid data creates no quarantine key.</p>
+
+<!-- 12.4 -->
+<h3 class="wp" id="wp-12-4">Work Package 12.4 — Layout-independent keyboard input (P1)</h3>
+<p><strong>Objective.</strong> The QWERTY piano must play the same notes on every keyboard layout and regardless of CapsLock. Space must not block focused controls.</p>
+<p class="label">Required changes</p>
+<ol>
+  <li>In <code>src/utils/musicTheory.ts</code> add <code>CODE_TO_BASE_MIDI: Readonly&lt;Record&lt;string, number&gt;&gt;</code> keyed by <code>KeyboardEvent.code</code>: KeyZ 48, KeyX 50, KeyC 52, KeyV 53, KeyB 55, KeyN 57, KeyM 59, KeyA 60, KeyW 61, KeyS 62, KeyE 63, KeyD 64, KeyF 65, KeyT 66, KeyG 67, KeyY 68, KeyH 69, KeyU 70, KeyJ 71, KeyK 72, KeyO 73, KeyL 74, KeyP 75, Semicolon 76, Quote 77.</li>
+  <li>Add the pure function <code>midiFromKeyboardEvent(e: { code: string; shiftKey: boolean }): number | undefined</code>, returning the base value plus 12 when <code>shiftKey</code> is true. This reproduces <code>QWERTY_TO_MIDI</code> exactly: every uppercase or shifted entry equals its lowercase twin plus 12.</li>
+  <li>Keep <code>QWERTY_TO_MIDI</code> and <code>MIDI_TO_QWERTY_HINT</code> exported and unchanged (on-screen hints and existing tests use them).</li>
+  <li>In the <code>App.tsx</code> keydown handler replace the <code>QWERTY_TO_MIDI[e.key]</code> lookup with <code>midiFromKeyboardEvent(e)</code>. Keep the <code>activeCodeToMidi</code> map keyed by <code>e.code</code> so key-up releases the right note even when Shift is released first. Convert any other lookup of <code>QWERTY_TO_MIDI</code> by event key.</li>
+  <li>Space: intercept (<code>preventDefault</code> and sustain) only when the event target is not interactive. Skip when <code>target.closest('button, a, [role=button], summary, [role=tab]')</code> is non-null and let the default action happen. Consequence to accept: after a button is clicked, Space activates that button until focus returns to the page. A MIDI sustain pedal is unaffected.</li>
+</ol>
+<p class="label">Acceptance criteria</p>
+<ul>
+  <li>With a non-Latin layout active (for example Russian), the same physical keys play the same notes. CapsLock does not change the octave. Space activates a focused button. Space sustains when focus is on the page body.</li>
+</ul>
+<p><strong>Tests</strong> — <code>tests/learning-remediation-keyboard.test.ts</code>: for every <code>[key, midi]</code> in <code>QWERTY_TO_MIDI</code>, build the equivalent <code>{ code, shiftKey }</code> (lowercase letter to <code>Key</code> plus the uppercase letter; <code>;</code> to <code>Semicolon</code>; the apostrophe to <code>Quote</code>; <code>:</code> to <code>Semicolon</code> with shift; the double-quote character to <code>Quote</code> with shift; uppercase letters with shift) and assert <code>midiFromKeyboardEvent</code> returns the same value. Assert unknown codes return <code>undefined</code>.</p>
+
+<!-- 12.5 -->
+<h3 class="wp" id="wp-12-5">Work Package 12.5 — Hardware input timestamps (P1)</h3>
+<p><strong>Objective.</strong> Flow-mode timing judgements must use the time the note was played, not the time the handler ran.</p>
+<p class="label">Part A — required</p>
+<ol>
+  <li><code>src/learning/activeNoteInput.ts</code>: add an optional fourth parameter <code>eventTimeMs?: number</code> to <code>ActiveNoteInputHandler</code> and to <code>dispatch()</code>, passed through unchanged. It stays optional so existing callers and tests compile.</li>
+  <li><code>src/midi/useWebMidi.ts</code>: pass <code>event.timeStamp</code> as a third argument to <code>onNoteOn</code>. <code>App.tsx</code> <code>handleNoteOn</code> forwards it to the registry dispatch. For QWERTY pass the keyboard event’s <code>timeStamp</code>. For mouse and touch pass <code>undefined</code>.</li>
+  <li>Create <code>src/engine/inputTime.ts</code> with the pure function <code>resolveInputTimeMs(eventTimeMs: number | undefined, nowMs: number): number</code>. It returns <code>eventTimeMs</code> only if it is finite, greater than 0, at most <code>nowMs + 5</code> and at least <code>nowMs - 250</code>; otherwise it returns <code>nowMs</code>. This guards against devices or browsers with a different clock domain.</li>
+  <li><code>src/hooks/usePracticeSession.ts</code>: <code>evaluatePlayedNote(midi, source, eventTimeMs?)</code> uses <code>resolveInputTimeMs(eventTimeMs, performance.now())</code> wherever it currently reads <code>performance.now()</code> to convert a played note to a beat for judging (the <code>getBeatAt(flowTimelineRef.current, ...)</code> call). <code>Date.now()</code> uses (duplicate suppression, chord windows) stay unchanged. Wait mode does not change.</li>
+</ol>
+<p><strong>Part A acceptance criteria and tests</strong> — Existing practice and timing tests pass unchanged. <code>tests/learning-remediation-input-time.test.ts</code> covers <code>resolveInputTimeMs</code>: valid value kept; future value, stale value, <code>NaN</code>, <code>0</code> and <code>undefined</code> fall back to <code>nowMs</code>.</p>
+<p class="label">Part B — conditional</p>
+<p>Implement only if profiling in the preview (React DevTools Profiler, fast two-hand run, CPU throttled) shows a commit longer than about 8 ms per note. Otherwise record the measurement in the final report and skip.</p>
+<ol>
+  <li>Create <code>src/midi/activeNotesStore.ts</code>: a small external store holding an immutable <code>Set&lt;number&gt;</code> (add, remove, clear, subscribe, getSnapshot) and a hook <code>useActiveMidiNotes()</code> built on <code>useSyncExternalStore</code>.</li>
+  <li><code>App.tsx</code> <code>handleNoteOn</code>, <code>handleNoteOff</code> and every stop-all path write to the store instead of <code>setActiveMidiNotes</code>.</li>
+  <li>In leaf components that draw keys (<code>PianoKeyboard</code> and the views that render it; search for <code>activeMidiNotes</code>) read the hook instead of a prop, using <code>props.activeMidiNotes ?? live</code> so SSR tests that pass the prop keep working. Give <code>usePracticeSession</code> a getter or ref for its chord-hold logic instead of a prop. Move <code>lastMessage</code> out of <code>useWebMidi</code> state into a store of the same kind (consumer: <code>MidiSetupPanel</code>).</li>
+  <li>Change one component at a time and keep behaviour identical. <code>tests/phase10-ui-performance.test.ts</code> and the SSR smoke test must pass.</li>
+</ol>
+
+<!-- 12.6 -->
+<h3 class="wp" id="wp-12-6">Work Package 12.6 — Pure state updaters (P2)</h3>
+<p><strong>Objective.</strong> <code>setState</code> updater functions must be free of side effects.</p>
+<p><strong>Required changes</strong> (<code>src/App.tsx</code>)</p>
+<ol>
+  <li>Theme: compute <code>next</code> from the current <code>theme</code> outside any updater. Call <code>setTheme(next)</code> and <code>saveThemePreference(next)</code> in the click handler (save only on user toggle, so the system preference is not pinned on first load). Add one <code>useEffect</code> on <code>theme</code> that runs <code>document.documentElement.classList.toggle('dark', theme === 'dark')</code>. Remove the direct <code>classList</code> manipulation from <code>toggleTheme</code> and from <code>handleImportBackup</code>; the import handler only calls <code>setTheme</code>.</li>
+  <li>Learning state: keep a <code>learningStateRef</code> updated on every render and immediately after each handler computes a new state. <code>handlePostponeReview</code> and <code>handleUpdateLearningPrefs</code> compute <code>next</code> from the ref, set the ref, then call <code>setLearningState(next)</code> and <code>saveLearningState(next)</code> outside the updater.</li>
+  <li>Fix any other <code>set*(prev =&gt; ...)</code> callback in <code>App.tsx</code> that calls a <code>save*</code>, <code>load*</code> or DOM function.</li>
+</ol>
+<p><strong>Acceptance criteria</strong> — No storage or DOM call remains inside an updater callback. Theme toggling, review postponing and daily-goal changes behave exactly as before. Typecheck and unit tests pass.</p>
+
+<!-- 12.7 -->
+<h3 class="wp" id="wp-12-7">Work Package 12.7 — Persistent storage and cross-tab sync (P1)</h3>
+<p><strong>Objective.</strong> Reduce the risk of browser eviction and keep two open tabs consistent.</p>
+<p class="label">Required changes</p>
+<ol>
+  <li>Create <code>src/storage/persistence.ts</code> with <code>requestPersistentStorage(): Promise&lt;'persisted' | 'best-effort' | 'unsupported'&gt;</code>. Feature-detect <code>navigator.storage?.persist</code>, call <code>persisted()</code> first, call <code>persist()</code> only if not already persisted, and never throw. Add <code>getStorageEstimate(): Promise&lt;{ usageBytes: number; quotaBytes: number } | null&gt;</code> wrapping <code>navigator.storage.estimate()</code>.</li>
+  <li>In <code>App.tsx</code> call <code>requestPersistentStorage()</code> once, after the first completed exercise or practice session of the page lifetime (not at startup).</li>
+  <li>In <code>MetricsDashboard</code> add a small storage section: “Storage: protected” or “Storage: best-effort”, approximate used and quota, and emphasis on the existing Export Backup button when best-effort.</li>
+  <li>Export <code>MANAGED_STORAGE_KEYS</code> from <code>progressStore.ts</code> (<code>SESSIONS_KEY</code>, <code>CUSTOM_PIECES_KEY</code>, <code>COMPLETED_LESSONS_KEY</code>, <code>LESSON_PROGRESS_KEY</code>, <code>LEARNING_STATE_KEY</code>, <code>THEME_KEY</code>, <code>ACTIVE_PIECE_KEY</code>) and reuse it for the snapshot list in <code>importProgressJson</code> so the two cannot drift.</li>
+  <li>In <code>App.tsx</code> add a <code>useEffect</code> listening to <code>window</code> <code>storage</code> events. When <code>event.key</code> is null or in <code>MANAGED_STORAGE_KEYS</code>, debounce 150 ms and re-run <code>loadSessions</code>, <code>loadCustomPieces</code>, <code>loadCompletedLessons</code>, <code>loadLessonProgress</code> and <code>loadLearningState</code> into state, applying a theme change through <code>setTheme</code>. Never write to storage while handling the event.</li>
+  <li>Add a code comment noting that last-write-wins still applies within the same tick and that the complete fix is an IndexedDB layer with transactions (out of scope for this phase).</li>
+</ol>
+<p><strong>Acceptance criteria</strong> — With the app open in two tabs, completing a lesson in one updates the other within about a second. Metrics shows the storage status. Unit tests pass.</p>
+<p><strong>Tests</strong> — <code>tests/learning-remediation-managed-keys.test.ts</code> asserts that <code>MANAGED_STORAGE_KEYS</code> contains every exported <code>*_KEY</code> constant from <code>progressStore.ts</code> except <code>SCHEMA_VERSION_KEY</code>.</p>
+
+<!-- 12.8 -->
+<h3 class="wp" id="wp-12-8">Work Package 12.8 — Strict TypeScript (P2)</h3>
+<p><strong>Objective.</strong> Turn on the compiler checks the code already satisfies.</p>
+<p class="label">Required changes</p>
+<ol>
+  <li><code>tsconfig.json</code>: set <code>strict</code> to true; add <code>include</code> of <code>src</code>, <code>tests</code> and <code>vite.config.ts</code>; set <code>exclude</code> to <code>dist</code>, <code>dev-dist</code> and <code>node_modules</code>; remove <code>experimentalDecorators</code> and <code>useDefineForClassFields: false</code> (no decorators are used). Keep everything else.</li>
+  <li>Fix every resulting error properly: narrow types, add real null checks, fix genuine bugs. No <code>any</code>, no <code>as unknown as</code>, no <code>!</code> assertions, no <code>@ts-ignore</code>.</li>
+  <li>Then enable <code>noImplicitReturns</code>, <code>noFallthroughCasesInSwitch</code>, <code>noUnusedLocals</code> and <code>noUnusedParameters</code> one at a time, fixing as you go (prefix intentionally unused parameters with <code>_</code>).</li>
+  <li>The <code>lint</code> script only runs <code>tsc</code>. Remove it, or keep it and state in the README that ESLint is not configured.</li>
+  <li>If the error count is too large for one pass, enable <code>strict</code> first, finish, then add the other flags.</li>
+</ol>
+<p><strong>Context.</strong> <code>src/learning</code>, <code>src/storage</code>, <code>src/engine</code>, <code>src/utils</code>, <code>src/audio</code>, <code>src/midi</code>, <code>src/types</code> and <code>src/data</code> compiled with <code>strict</code>, <code>noUnusedLocals</code>, <code>noUnusedParameters</code> and <code>noImplicitReturns</code> with zero errors under TypeScript 6.0.3 (the project locks 7.0.2). Components, hooks and tests were not checked.</p>
+<p><strong>Acceptance criteria</strong> — <code>npm run typecheck</code> is clean. <code>npm run test:unit</code> passes. The diff contains only type annotations, guards and removed unused code, with no behaviour change.</p>
+
+<!-- 12.9 -->
+<h3 class="wp" id="wp-12-9">Work Package 12.9 — Repository hygiene, credits and README (P2)</h3>
+<p><strong>Objective.</strong> Remove dead dependencies and artifacts, credit third-party assets, document the project.</p>
+<p><strong>Required changes.</strong> Confirm each claim with a search before acting; leave anything that is actually used.</p>
+<ol>
+  <li>Remove <code>express</code>, <code>@types/express</code>, <code>dotenv</code>, <code>@google/genai</code>, <code>motion</code>, <code>autoprefixer</code> and <code>esbuild</code> from <code>package.json</code> after confirming they are not imported in <code>src/</code>, <code>tests/</code> or <code>vite.config.ts</code> (also check dynamic <code>import()</code> and <code>require()</code>, and that no PostCSS config exists). Regenerate <code>package-lock.json</code>. Do not move <code>vite</code> or its plugins to <code>devDependencies</code>.</li>
+  <li>Delete <code>bun.lock</code>. The README and scripts use <code>npm ci</code>.</li>
+  <li><code>package.json</code>: set <code>name</code> to <code>clave</code>, <code>version</code> to <code>0.1.0</code>, and the <code>clean</code> script to <code>rm -rf dist</code>.</li>
+  <li>Remove <code>GEMINI_API_KEY</code> and <code>APP_URL</code> from <code>.env.example</code> (the app makes no API calls); delete the file if nothing remains. Remove <code>majorCapabilities</code> from <code>metadata.json</code>.</li>
+  <li><code>.gitignore</code>: add <code>dev-dist/</code>, <code>.aistudio/</code>, <code>*.tsbuildinfo</code>. Delete the committed <code>dev-dist/</code> and <code>.aistudio/</code> directories.</li>
+  <li>Move everything in <code>public/assets/aistudio/</code> (6 PDFs and 2 Markdown specs, about 490 KB) to <code>docs/</code> at the repository root so it is no longer served. Nothing in <code>src/</code> or <code>index.html</code> references these files.</li>
+  <li>Credits: add a <code>&lt;details&gt;</code> disclosure titled “Credits &amp; licenses” in a footer inside <code>&lt;main&gt;</code>, clear of the fixed mobile nav. Content: “Salamander Grand Piano V3 (Yamaha C5), recorded and authored by Alexander Holm, licensed CC BY 3.0”, linking to https://creativecommons.org/licenses/by/3.0/ with an <code>&lt;a target='_blank' rel='noopener noreferrer'&gt;</code> (never <code>window.open</code>), plus the Tone.js audio examples distribution as stated in <code>public/samples/piano/LICENSE.txt</code>. Leave that file in place.</li>
+  <li>README: add (a) Run locally (<code>npm ci</code>, <code>npm run dev</code>); (b) Browser support: Web MIDI works in Chromium-based browsers, Firefox asks for permission, Safari and iOS have no Web MIDI, so touch and keyboard input are the fallbacks (verify current support on MDN before writing the table); (c) Data and privacy: everything stays in the browser’s localStorage and nothing is sent anywhere, and how Export and Import backup work; (d) Credits.</li>
+  <li>Do not add a LICENSE file or a <code>license</code> field. The project describes itself as open-source but no license has been chosen; list this as an open item in the final report.</li>
+</ol>
+<p><strong>Acceptance criteria</strong> — <code>npm run verify</code> passes. The production build contains no <code>/assets/aistudio</code> files. The app shows the credits disclosure.</p>
+
+<!-- 12.10 -->
+<h3 class="wp" id="wp-12-10">Work Package 12.10 — Self-hosted fonts and PWA dev flag (P2)</h3>
+<p><strong>Objective.</strong> Fonts must work offline from the first install, and the dev preview must not serve stale bundles.</p>
+<p class="label">Required changes</p>
+<ol>
+  <li>Remove the Google Fonts <code>&lt;link&gt;</code> tags (preconnect and stylesheet) from <code>index.html</code>.</li>
+  <li>Add exact-pinned <code>@fontsource-variable/outfit</code>, <code>@fontsource-variable/plus-jakarta-sans</code> and <code>@fontsource/ibm-plex-mono</code>. Import only the latin subset CSS (IBM Plex Mono weights 400, 500, 600) at the top of <code>src/main.tsx</code>. Update the font variables in <code>src/index.css</code> to the exact family names these packages register (for example “Outfit Variable”); verify the names in the package CSS.</li>
+  <li>In <code>vite.config.ts</code> delete the two <code>runtimeCaching</code> entries for <code>fonts.googleapis.com</code> and <code>fonts.gstatic.com</code> (<code>woff2</code> is already in <code>workbox.globPatterns</code>, so the font files are precached). Set <code>VitePWA</code> <code>devOptions.enabled</code> to <code>false</code>. Do not touch the <code>hmr</code> / <code>watch</code> block or the <code>copy-unbundled-src-assets</code> plugin.</li>
+  <li>Confirm <code>tests/phase11-verification.test.ts</code> and <code>tests/phase11-browser.test.ts</code> still pass. Change them only if they assert on the Google Fonts caches.</li>
+  <li>README: add a “Production headers” section recommending <code>Content-Security-Policy: default-src 'self'; script-src 'self' 'sha256-&lt;hash of the inline theme script in index.html&gt;'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'</code>, to be set as an HTTP header by the host. Do not add a CSP <code>&lt;meta&gt;</code> tag.</li>
+</ol>
+<p><strong>Acceptance criteria</strong> — After the first online visit, an offline reload shows the intended fonts. The network panel shows no requests to <code>fonts.googleapis.com</code> or <code>fonts.gstatic.com</code>.</p>
+
+<!-- 12.11 -->
+<h3 class="wp" id="wp-12-11">Work Package 12.11 — Code splitting (P2)</h3>
+<p><strong>Objective.</strong> Load only the default view on first paint.</p>
+<p><strong>Required changes</strong> (<code>src/App.tsx</code>)</p>
+<ol>
+  <li>Keep <code>AdaptivePracticeView</code> and the app shell eager. Convert <code>LessonsView</code>, <code>ReviewQueueView</code>, <code>SkillMapView</code>, <code>RepertoireLibrary</code>, <code>MetricsDashboard</code> and <code>MidiSetupPanel</code> to <code>React.lazy</code> using the named-export pattern: <code>lazy(() =&gt; import('./components/LessonsView').then(m =&gt; ({ default: m.LessonsView })))</code>.</li>
+  <li>Wrap the view area in <code>&lt;Suspense fallback={...}&gt;</code> inside the <code>ErrorBoundary</code> from 12.2. The fallback is a small skeleton with <code>role='status'</code>, <code>aria-live='polite'</code> and the text “Loading…”.</li>
+  <li>Inspect the build output. The lesson data files (<code>lessons.ts</code>, <code>lessonExtensions.ts</code>, <code>phase11NewLessons.ts</code>) should land in a lazy chunk. If a statically imported module (for example <code>curriculumGraph</code> or <code>skillCatalog</code>) pulls them into the entry chunk, import only the small metadata it needs. Do not change lesson content.</li>
+  <li><code>vite-plugin-pwa</code> precaches all emitted JavaScript, so every view must still work offline.</li>
+</ol>
+<p><strong>Acceptance criteria</strong> — Report entry-chunk size before and after from <code>npm run build</code>. <code>npm run test:build</code> and <code>npm run test:browser</code> pass. Every nav tab loads in airplane mode after the first visit.</p>
+
+<!-- 12.12 -->
+<h3 class="wp" id="wp-12-12">Work Package 12.12 — <code>.mxl</code> import (P2)</h3>
+<p><strong>Objective.</strong> Accept compressed MusicXML files.</p>
+<p class="label">Required changes</p>
+<ol>
+  <li>Add the exact-pinned dependency <code>fflate</code>.</li>
+  <li>Create <code>src/utils/mxlReader.ts</code> exporting <code>extractMusicXmlFromMxl(buffer: ArrayBuffer): string</code>:
+    <ul>
+      <li>Reject buffers larger than <code>MAX_IMPORT_FILE_BYTES</code> (existing, 5 MB).</li>
+      <li>Use <code>unzipSync</code> with a filter that inflates only <code>META-INF/container.xml</code> first. Read the <code>full-path</code> of the <code>rootfile</code> element, then run a second <code>unzipSync</code> for that entry only. Reject any entry whose <code>originalSize</code> exceeds 20 MB and any path containing <code>..</code> or starting with <code>/</code>.</li>
+      <li>Parse <code>container.xml</code> with the same XML helper <code>parseMusicXml</code> uses; add no new parser. If <code>container.xml</code> is missing, fall back to the first <code>.xml</code> or <code>.musicxml</code> entry outside <code>META-INF</code>.</li>
+      <li>On any failure throw <code>Error('This .mxl archive does not contain a MusicXML score.')</code>.</li>
+    </ul>
+  </li>
+  <li>In <code>importScoreFromFile()</code> (<code>src/utils/scoreImporters.ts</code>), for names ending in <code>.mxl</code> call <code>file.arrayBuffer()</code> (not <code>file.text()</code>), then <code>extractMusicXmlFromMxl</code>, then <code>parseMusicXml(text, baseTitle)</code>. Keep the existing file-size check before reading.</li>
+  <li>In <code>RepertoireLibrary.tsx</code> add <code>.mxl</code> to the <code>accept</code> attribute (around line 515) and to any UI text that lists supported formats.</li>
+</ol>
+<p><strong>Acceptance criteria</strong> — A MuseScore-exported <code>.mxl</code> imports in the browser. Typecheck passes.</p>
+<p><strong>Tests</strong> — <code>tests/learning-remediation-mxl.test.ts</code>: build a small <code>.mxl</code> with <code>zipSync</code> (<code>container.xml</code> and a score with two notes) and assert the imported piece has those notes. An archive without a score throws. An oversized entry throws. A path-traversal entry is rejected.</p>
+
+<!-- 12.13 -->
+<h3 class="wp" id="wp-12-13">Work Package 12.13 — App-shell accessibility (P2)</h3>
+<p><strong>Objective.</strong> Make the shell usable by keyboard and screen reader.</p>
+<p><strong>Required changes</strong> (<code>src/App.tsx</code>, <code>src/index.css</code>)</p>
+<ol>
+  <li>Add <code>aria-current='page'</code> to the active button in both navs (“Primary navigation” and “Mobile navigation”) and to the Metrics button when active.</li>
+  <li>Add a skip link as the first focusable element: <code>&lt;a href='#main-content'&gt;</code> with <code>sr-only focus:not-sr-only</code> styling and the text “Skip to content”. Give <code>&lt;main&gt;</code> <code>id='main-content'</code> and <code>tabIndex={-1}</code>.</li>
+  <li>When <code>view</code> changes (not on first render) move focus to <code>&lt;main&gt;</code> and set <code>document.title</code> to “&lt;View name&gt; — Clave”.</li>
+  <li>Add visible keyboard focus (<code>focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 rounded</code>) to every button in the header, the utility bar and both navs. Only the brand button has it today.</li>
+  <li>Raise the mobile nav label size from <code>text-[10px]</code> to at least <code>text-[11px]</code>. Keep <code>min-h-[44px]</code> touch targets. Change nothing else visually.</li>
+</ol>
+<p><strong>Acceptance criteria</strong> — The skip link is first in tab order. A screen reader announces the current page. An automated accessibility check (axe) reports no new violations on the shell.</p>
+
+<h2 id="out-of-scope">6. Out of scope</h2>
+<ul>
+  <li>Lesson content, curriculum graph, skill model, exercise generators and evaluators.</li>
+  <li>Splitting large modules (<code>exerciseEvaluator.ts</code>, <code>ExerciseRunner.tsx</code>, <code>LessonsView.tsx</code>, <code>LessonSectionRenderer.tsx</code>).</li>
+  <li>Replacing localStorage with IndexedDB.</li>
+  <li>Adding ESLint.</li>
+  <li>Accessibility of exercise, piano-keyboard and staff views.</li>
+  <li>Any new learner-facing feature.</li>
+</ul>
+
+<h2 id="done">7. Verification and definition of done</h2>
+<ul>
+  <li><code>npm run typecheck</code>, <code>npm run test:unit</code>, <code>npm run test:build</code> and <code>npm run test:browser</code> pass (<code>npm run verify</code>).</li>
+  <li>Existing storage keys and <code>CURRENT_SCHEMA_VERSION</code> are unchanged, and existing saved data loads.</li>
+  <li>Every new test file is named <code>tests/learning-remediation-&lt;topic&gt;.test.ts</code>.</li>
+  <li>The final report lists, per work package: files changed, tests added, anything skipped and why (for example 12.5 Part B), and the open item that no license has been chosen.</li>
+</ul>
+
+</main>
+</body>
+</html>

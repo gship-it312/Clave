@@ -1,0 +1,151 @@
+CLAVE V23 — CHANGES AND VERIFICATION REPORT
+Date: 2026-12-13
+Scope: Clave v23 External Code Audit Fix Specification
+Archive Location: /CLAVE_V23_VERIFICATION_REPORT.txt
+
+================================================================================
+1. SUMMARY OF IMPLEMENTED CHANGES
+================================================================================
+
+ITEM 1 (P1) — REAL ESLINT LINTING
+- Added ESLint flat configuration (/eslint.config.js) extending:
+  * @eslint/js recommended rules
+  * typescript-eslint recommended rules
+  * eslint-plugin-react-hooks with:
+    - react-hooks/rules-of-hooks: error
+    - react-hooks/exhaustive-deps: error
+  * @typescript-eslint/no-unused-vars: error (ignoring ^_ prefixed identifiers)
+  * Ignores: dist/**, dev-dist/**, node_modules/**, public/**
+- Updated /package.json scripts:
+  * "lint": "eslint ."
+  * "verify": "npm run typecheck && npm run lint && npm test"
+- Resolved all 39 initial ESLint findings without rule suppressions or disables:
+  * Fixed react-hooks/exhaustive-deps in src/hooks/usePracticeSession.ts
+  * Removed dead initializers, unused variables, and unused caught error bindings
+    across src/components/PianoRollView.tsx, src/learning/creativeEvaluator.ts,
+    src/learning/exercise/harmonyTheory.ts, src/learning/exercise/generators/,
+    src/storage/progressStore.ts, and tests/phase11-browser.test.ts.
+
+ITEM 2 (P2) — MODULARIZE src/learning/exercise/exerciseEvaluator.ts
+- Decomposed the 4,663-line src/learning/exercise/exerciseEvaluator.ts into 23
+  domain-focused modules under src/learning/exercise/evaluators/:
+  * arpeggioPatternEvaluator.ts (128 lines)
+  * bluesGrooveEvaluator.ts (163 lines)
+  * chordEvaluator.ts (164 lines)
+  * chordProgressionEvaluator.ts (208 lines)
+  * creativeTaskEvaluator.ts (73 lines)
+  * evaluatorMetadata.ts (209 lines)
+  * grandStaffEvaluator.ts (159 lines)
+  * index.ts (63 lines)
+  * intervalEvaluator.ts (134 lines)
+  * keyboardFindingEvaluator.ts (119 lines)
+  * melodyImitationEvaluator.ts (509 lines) — exports decomposed helpers:
+    evaluateMelodyImitationPitchMatch, evaluateMelodyImitationRhythmMatch,
+    evaluateMelodyImitationChoiceAnswer, evaluateMelodyImitationAnswer
+  * melodyImitationStageDE.ts (545 lines)
+  * melodyImitationStageG.ts (271 lines)
+  * melodyImitationTypes.ts (97 lines)
+  * noteRecognitionEvaluator.ts (135 lines)
+  * noteSequenceEvaluator.ts (127 lines)
+  * pedalingEvaluator.ts (285 lines)
+  * polyphonicCounterpointEvaluator.ts (136 lines)
+  * rhythmEvaluator.ts (363 lines)
+  * scaleEvaluator.ts (182 lines)
+  * seventhChordEvaluator.ts (234 lines)
+  * sightReadingEvaluator.ts (561 lines) — extracted buildSightReadingDimensions
+  * twoHandEvaluator.ts (225 lines)
+- Converted src/learning/exercise/exerciseEvaluator.ts into a 1-line public
+  compatibility barrel: `export * from './evaluators/index';`
+- All 23 evaluator modules are <= 561 lines and every function across all 23
+  modules is <= 147 lines. Existing consumer imports and tests remain intact.
+- Added unit tests for decomposed melody imitation helpers in:
+  * tests/learning-melody-imitation-helpers.test.ts (84 lines)
+
+ITEM 3 (P3) — HARDEN localStorage GROWTH PATH
+- Updated src/storage/progressStore.ts (preserving migrateStorage and
+  quarantineRaw behavior):
+  * Exported bounds constants:
+    - MAX_SESSION_SUSTAIN_TRANSITIONS = 64
+    - MAX_DETAILED_RECENT_SESSIONS = 25
+    - MAX_SESSIONS_SERIALIZED_BYTES = 2 * 1024 * 1024 (2 MB)
+  * Added bounded normalization in normalizeSessionRecord:
+    - inputSources capped to 4 entries
+    - sustainTransitions capped to the last 64 transitions while keeping
+      sustainEventCount accurate
+    - performanceReport dimensions capped to 12, summaryObservations to 4, and
+      report string fields capped to 200 characters
+  * Added compactSessionRecord and applySessionStorageBounds in saveSession and
+    importProgressJson:
+    - Sessions older than the 25 newest compact away granular
+      sustainTransitions and detailed report prose while retaining aggregate
+      scores, sustainEventCount, and errorMetrics
+    - Enforces the 2 MB serialized byte cap on clave_practice_sessions_v1 by
+      trimming oldest sessions when necessary
+- Added unit tests for near-quota multi-collection storage and 2 MB byte-budget
+  compaction in:
+  * tests/learning-storage-growth.test.ts (256 lines)
+- Extended real Chromium browser test in tests/phase11-browser.test.ts (713 lines):
+  * Fills browser localStorage near quota, imports a 200-session maximal JSON
+    backup through the Metrics UI, verifies serialized sessions stay <= 2 MB
+    with newest sessions keeping 64 transitions and older sessions compacted
+    to 0 transitions, triggers QuotaExceededError atomic rollback, and verifies
+    StorageStatusBanner failure and recovery states.
+
+ITEM 4 (P4) — SUSTAIN PEDAL (CC64) VERIFICATION CLARITY & SIMULATED EDGE CASES
+- Added deterministic simulated software edge-case test in
+  tests/clave21-sustain-pedal.test.ts (314 lines):
+  * `[SIMULATED] handles rapid CC64 toggling around threshold,
+     disconnect-while-held mid-sequence, and mid-stream device switches
+     deterministically`
+- Updated README.md to document both the simulated CC64 test coverage and the
+  explicit NOT RUN status for physical USB MIDI keyboard + sustain pedal
+  hardware verification.
+
+================================================================================
+2. VERIFICATION COMMANDS AND OBSERVED RESULTS
+================================================================================
+
+All stages of the `npm run verify` pipeline were executed after creating this
+report:
+
+1) TypeScript Typecheck (`npm run typecheck` -> `tsc --noEmit`, TypeScript 7.0.2):
+   - Status: PASS (exit code 0)
+   - Output: 0 type errors
+
+2) ESLint (`npm run lint` -> `eslint .`):
+   - Status: PASS (exit code 0)
+   - Output: 0 errors, 0 warnings
+
+3) Unit, Musical Invariant, Capability & Safety Suite (`npm run test:unit`):
+   - Status: PASS (exit code 0)
+   - Totals: 330 passed, 0 failed, 0 cancelled, 0 skipped across 84 suites
+
+4) Production Build & PWA Verification (`npm run test:build`):
+   - Status: PASS (exit code 0)
+   - Vite v8.3.8 production bundle built with VitePWA `generateSW`
+     (62 precache entries, 4289.70 KiB)
+   - Verification test: 1 passed, 0 failed (PWA manifest & precache validated)
+
+5) Browser & Offline PWA Verification (`npm run test:browser`):
+   - Status: PASS (exit code 0)
+   - Browser: Chromium 155.0.8059.12 via Playwright against fresh `vite preview`
+   - Totals: 1 passed, 0 failed (online render, offline Service Worker reload
+     HTTP 200, cachedSamples=30, swActive=activated, swControlled=true,
+     zero console/page errors, >30-note MIDI import hand review verified,
+     near-quota backup compaction and quota error banner recovery verified)
+
+Note: Aggregate script `npm run verify` in package.json is composed directly of
+`npm run typecheck && npm run lint && npm run test:unit && npm run test:build && npm run test:browser`.
+
+================================================================================
+3. HARDWARE VERIFICATION & LIMITATIONS
+================================================================================
+
+Physical Sustain Pedal (MIDI CC64) Hardware QA: NOT RUN
+- Reason: Automated CI/preview environment has no attached physical USB MIDI
+  keyboard or physical sustain pedal.
+- Note: Software tests in tests/clave21-sustain-pedal.test.ts verify
+  deterministic Web MIDI CC64 normalization, lifecycle reset on disconnect/unmount,
+  rapid threshold toggling, and device switching in simulation only. Physical
+  pedal polarity and driver behavior must still be tested manually using the
+  checklist in README.md before hardware sign-off.

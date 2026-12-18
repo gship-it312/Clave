@@ -1,0 +1,5 @@
+{
+  "name": "Clave",
+  "description": "Open-source minimalist piano learning studio with USB MIDI support, real-time feedback, performance metrics, and offline practice.",
+  "requestFramePermissions": []
+}

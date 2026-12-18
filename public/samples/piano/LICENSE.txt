@@ -1,0 +1,5 @@
+Salamander Grand Piano V3 (Yamaha C5) samples
+Recorded and authored by Alexander Holm
+License: Creative Commons Attribution 3.0 Unported (CC-BY 3.0)
+https://creativecommons.org/licenses/by/3.0/
+Source distribution: Tone.js audio examples (CC-BY 3.0)

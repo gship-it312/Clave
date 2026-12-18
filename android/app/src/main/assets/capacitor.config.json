@@ -1,0 +1,8 @@
+{
+	"appId": "app.clave.piano",
+	"appName": "Clave",
+	"webDir": "dist",
+	"server": {
+		"androidScheme": "https"
+	}
+}

@@ -1,0 +1,53 @@
+{
+  "name": "clave",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --port=3000 --host=0.0.0.0",
+    "build": "vite build",
+    "preview": "vite preview",
+    "clean": "rm -rf dist",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "test:unit": "node --import tsx --test tests/clave17-*.test.ts tests/clave19-*.test.ts tests/clave20-*.test.ts tests/clave21-*.test.ts tests/learning-*.test.ts tests/phase[2-9]-*.test.ts tests/phase10-*.test.ts tests/phase11-static-safety.test.ts",
+    "test:build": "rm -rf dist && npm run build && node --import tsx --test tests/phase11-verification.test.ts",
+    "test:browser": "rm -rf dist && npm run build && node --import tsx --test tests/phase11-browser.test.ts",
+    "test": "npm run test:unit && npm run test:build && npm run test:browser",
+    "verify": "npm run typecheck && npm run lint && npm test",
+    "cap:sync": "npm run build && npx cap sync android"
+  },
+  "dependencies": {
+    "@capacitor/android": "^8.7.1",
+    "@capacitor/core": "^8.7.1",
+    "@capacitor/filesystem": "^8.1.6",
+    "@capacitor/share": "^8.0.3",
+    "@fontsource-variable/outfit": "5.3.0",
+    "@fontsource-variable/plus-jakarta-sans": "5.3.0",
+    "@fontsource/ibm-plex-mono": "5.3.0",
+    "@tailwindcss/vite": "^4.3.3",
+    "@vitejs/plugin-react": "^6.1.1",
+    "fflate": "0.8.3",
+    "lucide-react": "^0.546.0",
+    "react": "^19.0.1",
+    "react-dom": "^19.0.1",
+    "vite": "^8.3.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^8.7.1",
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^22.14.0",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@typescript/native": "npm:typescript@^7.0.2",
+    "eslint": "^10.17.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "globals": "^17.15.0",
+    "playwright": "^1.65.1",
+    "tailwindcss": "^4.3.3",
+    "tsx": "^4.21.0",
+    "typescript": "npm:@typescript/typescript6@^6.0.2",
+    "typescript-eslint": "^8.75.0",
+    "vite-plugin-pwa": "^2.0.0"
+  }
+}
