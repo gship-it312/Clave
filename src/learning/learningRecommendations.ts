@@ -57,6 +57,12 @@ export interface AdaptivePracticeItem {
   priorityScore: number;
   reason: string;
   evidenceSummary: string;
+  diagnosticDetail?: string;
+  cardStats?: {
+    accuracyPct: number | null;
+    attempts: number;
+    focusDimension?: string | null;
+  };
   generatorConfig: ExerciseGeneratorConfig | null;
   pedagogicalStage?: PedagogicalStageId;
   pedagogicalStageLabel?: string;
@@ -341,7 +347,16 @@ function buildEvidenceExplanation(params: {
   completedLessonIds: readonly string[];
   stageSelection?: StageSelectionResult | null;
   lockIn?: NarrowFormatLockIn;
-}): { reason: string; evidenceSummary: string } {
+}): {
+  reason: string;
+  evidenceSummary: string;
+  diagnosticDetail?: string;
+  cardStats: {
+    accuracyPct: number | null;
+    attempts: number;
+    focusDimension?: string | null;
+  };
+} {
   const {
     role,
     skill,
@@ -353,72 +368,93 @@ function buildEvidenceExplanation(params: {
     stageSelection,
     lockIn,
   } = params;
-  const pct =
-    evidence.recentAccuracy !== null ? `${Math.round(evidence.recentAccuracy * 100)}%` : null;
+  const accuracyPct =
+    evidence.recentAccuracy !== null ? Math.round(evidence.recentAccuracy * 100) : null;
+  const pct = accuracyPct !== null ? `${accuracyPct}%` : null;
   const topErr = getTopErrorSummary(evidence);
   const dimHighlight = summarizeMeasuredDimensions(evidence);
   const taskTypeLabel = exerciseType.replace(/-/g, ' ');
-  const dimClause = dimHighlight.clause ? ` ${dimHighlight.clause}` : '';
+  const attemptsLabel = `${evidence.attempts} ${evidence.attempts === 1 ? 'attempt' : 'attempts'}`;
+  const cardStats = {
+    accuracyPct,
+    attempts: evidence.attempts,
+    focusDimension: dimHighlight.weakest?.label ?? null,
+  };
 
   if (role === 'learner-choice') {
     return {
-      reason: `Selected by your choice for ${skill.title} (${taskTypeLabel}).${dimClause}`,
+      reason: dimHighlight.weakest
+        ? `Target ${dimHighlight.weakest.label} via ${taskTypeLabel}.`
+        : `Manual choice using ${taskTypeLabel}.`,
       evidenceSummary:
         evidence.attempts > 0
-          ? `${evidence.attempts} recorded attempts${pct ? `, recent accuracy ${pct}` : ''}${dimHighlight.weakest ? ` · focus: ${dimHighlight.weakest.label} (${dimHighlight.weakest.pct}%)` : ''}.`
-          : 'No practice attempts recorded yet.',
+          ? `${pct ? `Accuracy ${pct} · ` : ''}${attemptsLabel}${dimHighlight.weakest ? ` · Focus: ${dimHighlight.weakest.label}` : ''}`
+          : 'Ready to start',
+      ...(dimHighlight.clause ? { diagnosticDetail: dimHighlight.clause } : {}),
+      cardStats,
     };
   }
 
   if (lockIn?.rationale && role !== 'weak-focus') {
     return {
-      reason: `${lockIn.rationale}${dimClause}`,
-      evidenceSummary: `${evidence.attempts} attempts · task switch to ${taskTypeLabel}${pct ? ` · ${pct} accuracy` : ''}.`,
+      reason: `Switch to ${taskTypeLabel} for fresh transfer after recent clean runs.`,
+      evidenceSummary: `${pct ? `Accuracy ${pct} · ` : ''}${attemptsLabel} · Format: ${taskTypeLabel}`,
+      diagnosticDetail: dimHighlight.clause
+        ? `${lockIn.rationale} ${dimHighlight.clause}`
+        : lockIn.rationale,
+      cardStats,
     };
   }
 
   if (role === 'due-review' && reviewState) {
     const overdueDays = Math.max(0, Math.round((nowMs - reviewState.dueAt) / DAY_MS));
-    const timingPhrase =
-      overdueDays >= 1
-        ? `due for review (${overdueDays} day${overdueDays === 1 ? '' : 's'} since target date)`
-        : 'ready for its scheduled review check';
-    const accPhrase = pct ? ` with ${pct} recent accuracy` : '';
+    const timingPhrase = overdueDays >= 1 ? ` (${overdueDays}d overdue)` : '';
     return {
-      reason: `${skill.title} is ${timingPhrase}${accPhrase}; next ${taskTypeLabel} check confirms retention.${dimClause}`,
-      evidenceSummary: `${evidence.attempts} attempts · ${reviewState.successfulReviews} successful review${reviewState.successfulReviews === 1 ? '' : 's'}.`,
+      reason: `Due for review${timingPhrase} — confirm retention with a short ${taskTypeLabel} check.`,
+      evidenceSummary: `${pct ? `Accuracy ${pct} · ` : ''}${attemptsLabel} · ${reviewState.successfulReviews} review${reviewState.successfulReviews === 1 ? '' : 's'}`,
+      ...(dimHighlight.clause ? { diagnosticDetail: dimHighlight.clause } : {}),
+      cardStats,
     };
   }
 
   if (role === 'weak-focus') {
     if (dimHighlight.clause && dimHighlight.weakest) {
       return {
-        reason: `${dimHighlight.clause} Next ${taskTypeLabel} activity targets ${dimHighlight.weakest.label} for ${skill.title}.`,
-        evidenceSummary: `Recent accuracy ${pct ?? 'developing'} across ${evidence.attempts} attempts · weakest dimension: ${dimHighlight.weakest.label} (${dimHighlight.weakest.pct}%).`,
+        reason: `Target ${dimHighlight.weakest.label} next with a focused ${taskTypeLabel} run.`,
+        evidenceSummary: `${pct ? `Accuracy ${pct} · ` : ''}${attemptsLabel} · Focus: ${dimHighlight.weakest.label}`,
+        diagnosticDetail: `${dimHighlight.clause}${topErr ? ` Top slip: ${topErr}.` : ''}`,
+        cardStats,
       };
     }
     if (topErr && pct) {
       return {
-        reason: `${skill.title} is recommended because recent exercises show ${topErr} and ${pct} accuracy; next ${taskTypeLabel} reinforces accuracy.`,
-        evidenceSummary: `Recent accuracy ${pct} across ${evidence.attempts} attempts; top error: ${topErr}.`,
+        reason: `Recent runs showed ${topErr} (${pct} accuracy) — steady it with ${taskTypeLabel}.`,
+        evidenceSummary: `Accuracy ${pct} · ${attemptsLabel} · Focus: ${topErr}`,
+        cardStats,
       };
     }
     if (evidence.hintRate !== null && evidence.hintRate >= 0.45) {
       return {
-        reason: `${skill.title} is recommended to build independence — hints were used on ${Math.round(evidence.hintRate * 100)}% of recent attempts; try ${taskTypeLabel} unassisted.`,
-        evidenceSummary: `Hint usage ${Math.round(evidence.hintRate * 100)}% across ${evidence.attempts} attempts.`,
+        reason: `Try an unassisted ${taskTypeLabel} run to rely less on hints.`,
+        evidenceSummary: `${Math.round(evidence.hintRate * 100)}% hints used · ${attemptsLabel}`,
+        diagnosticDetail: `Hints were used on ${Math.round(evidence.hintRate * 100)}% of the last ${attemptsLabel}.`,
+        cardStats,
       };
     }
     return {
-      reason: `${skill.title} needs focused ${taskTypeLabel} repetition based on ${pct ?? 'low'} recent accuracy.${dimClause}`,
-      evidenceSummary: `${evidence.attempts} attempts · status: ${evidence.estimatedStatus}.`,
+      reason: `Build steadier accuracy with focused ${taskTypeLabel} repetition.`,
+      evidenceSummary: `${pct ? `Accuracy ${pct} · ` : ''}${attemptsLabel} · ${evidence.estimatedStatus}`,
+      ...(dimHighlight.clause ? { diagnosticDetail: dimHighlight.clause } : {}),
+      cardStats,
     };
   }
 
   if (role === 'transfer') {
     return {
-      reason: `You are ${evidence.estimatedStatus} on ${skill.title}${pct ? ` (${pct})` : ''}; switching to ${taskTypeLabel} tests genuine transfer.${dimClause}`,
-      evidenceSummary: `${evidence.exerciseVarietyCount} pattern${evidence.exerciseVarietyCount === 1 ? '' : 's'} practiced · target format: ${taskTypeLabel}.`,
+      reason: `Ready for transfer — apply this skill in ${taskTypeLabel} format.`,
+      evidenceSummary: `${pct ? `Accuracy ${pct} · ` : ''}${evidence.exerciseVarietyCount} pattern${evidence.exerciseVarietyCount === 1 ? '' : 's'} · Format: ${taskTypeLabel}`,
+      ...(dimHighlight.clause ? { diagnosticDetail: dimHighlight.clause } : {}),
+      cardStats,
     };
   }
 
@@ -437,32 +473,41 @@ function buildEvidenceExplanation(params: {
 
   if (evidence.attempts === 0 && completedLinkedLesson) {
     return {
-      reason: `You completed "${completedLinkedLesson.title}"; short ${taskTypeLabel} practice now reinforces ${skill.title} beyond reading the lesson.`,
-      evidenceSummary: `Lesson introduced; 0 independent practice attempts so far.`,
+      reason: `Reinforce "${completedLinkedLesson.title}" with a short ${taskTypeLabel} run.`,
+      evidenceSummary: 'Lesson completed · Ready to start',
+      cardStats,
     };
   }
   if (evidence.attempts === 0 && readyUncompletedLesson) {
     return {
-      reason: `${skill.title} (${taskTypeLabel}) is an accessible next step — its Academy lesson "${readyUncompletedLesson.title}" is also ready with prerequisites met.`,
-      evidenceSummary: 'Foundational readiness met; no attempts recorded yet.',
+      reason: `Start with a quick ${taskTypeLabel} check (Academy lesson "${readyUncompletedLesson.title}" is unlocked).`,
+      evidenceSummary: 'Foundations ready · Ready to start',
+      cardStats,
     };
   }
   if (evidence.attempts === 0) {
     return {
-      reason: `${skill.title} (${taskTypeLabel}) is an accessible next step with prerequisites ready.`,
-      evidenceSummary: 'Foundational readiness met; no attempts recorded yet.',
+      reason: `Accessible next step — begin with a short ${taskTypeLabel} run.`,
+      evidenceSummary: 'Foundations ready · Ready to start',
+      cardStats,
     };
   }
   if (stageSelection) {
     return {
-      reason: `${stageSelection.selectedStageLabel} (${taskTypeLabel}): ${stageSelection.rationale}${dimClause}`,
-      evidenceSummary: `${stageSelection.selectedStageLabel} · ${evidence.attempts} attempts · ${stageSelection.stageSuccessfulAttempts}/${stageSelection.requiredSuccessfulAttempts} stage checks.`,
+      reason: `Build ${stageSelection.selectedStageLabel} fluency using ${taskTypeLabel}.`,
+      evidenceSummary: `${pct ? `Accuracy ${pct} · ` : ''}${attemptsLabel} · ${stageSelection.stageSuccessfulAttempts}/${stageSelection.requiredSuccessfulAttempts} stage checks`,
+      diagnosticDetail: dimHighlight.clause
+        ? `${stageSelection.rationale} ${dimHighlight.clause}`
+        : stageSelection.rationale,
+      cardStats,
     };
   }
 
   return {
-    reason: `Continuing ${skill.title} with ${taskTypeLabel} (${evidence.attempts} attempt${evidence.attempts === 1 ? '' : 's'}${pct ? `, ${pct} accuracy` : ''}) will stabilize consistency.${dimClause}`,
-    evidenceSummary: `${evidence.attempts} attempts · confidence: ${evidence.confidence}.`,
+    reason: `Keep momentum going with a short ${taskTypeLabel} session.`,
+    evidenceSummary: `${pct ? `Accuracy ${pct} · ` : ''}${attemptsLabel} · ${evidence.confidence}`,
+    ...(dimHighlight.clause ? { diagnosticDetail: dimHighlight.clause } : {}),
+    cardStats,
   };
 }
 
@@ -597,7 +642,7 @@ export function buildAdaptivePracticePlan(
     });
     if (!config) return null;
 
-    const { reason, evidenceSummary } = buildEvidenceExplanation({
+    const { reason, evidenceSummary, diagnosticDetail, cardStats } = buildEvidenceExplanation({
       role: params.role,
       skill: params.skill,
       evidence,
@@ -609,12 +654,6 @@ export function buildAdaptivePracticePlan(
       lockIn,
     });
 
-    const resolvedEvidenceSummary =
-      stageSelection &&
-      !evidenceSummary.includes(stageSelection.selectedStageLabel)
-        ? `${stageSelection.selectedStageLabel} · ${evidenceSummary}`
-        : evidenceSummary;
-
     return {
       id: `rec-${params.skill.id}-${exerciseType}`,
       role: params.role,
@@ -624,7 +663,9 @@ export function buildAdaptivePracticePlan(
       estimatedMinutes: estimateActivityMinutes(exerciseType),
       priorityScore: params.priorityScore,
       reason,
-      evidenceSummary: resolvedEvidenceSummary,
+      evidenceSummary,
+      ...(diagnosticDetail ? { diagnosticDetail } : {}),
+      cardStats,
       generatorConfig: config,
       ...(stageSelection
         ? {
@@ -874,8 +915,8 @@ export function buildAdaptivePracticePlan(
       exerciseType: null,
       estimatedMinutes: Math.min(5, Math.max(2, sessionMinutes - usedMinutes)),
       priorityScore: 10,
-      reason: `Optional repertoire continuation on "${options.activePiece.title}" to apply your skills in musical context.`,
-      evidenceSummary: 'Current active repertoire piece.',
+      reason: 'Apply your skills in full musical context with your active piece.',
+      evidenceSummary: 'Active repertoire selection',
       generatorConfig: null,
       repertoirePieceId: options.activePiece.id,
       optional: true,

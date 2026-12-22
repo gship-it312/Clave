@@ -15,8 +15,10 @@ export interface TwoHandEvaluationOutcome extends ExerciseEvaluationOutcome {
   simultaneousErrorCount: number;
   wrongHandCount: number;
   dominantErrorHand: 'right' | 'left' | 'both' | 'none';
-  rightHandAccuracy: number;
-  leftHandAccuracy: number;
+  rightHandAssessed: boolean;
+  leftHandAssessed: boolean;
+  rightHandAccuracy: number | null;
+  leftHandAccuracy: number | null;
 }
 
 function classifyTwoHandAttempts(
@@ -155,10 +157,14 @@ export function evaluateTwoHandPerformance(params: {
   const payload: TwoHandCoordinationAnswerPayload = exercise.answerPayload;
   const stats = classifyTwoHandAttempts(payload, attempts);
 
-  const rightHandAccuracy =
-    stats.rightAttempts.length > 0 ? computeAccuracyPct(stats.rightAttempts, 100) / 100 : 1;
-  const leftHandAccuracy =
-    stats.leftAttempts.length > 0 ? computeAccuracyPct(stats.leftAttempts, 100) / 100 : 1;
+  const rightHandAssessed = stats.rightAttempts.length > 0;
+  const leftHandAssessed = stats.leftAttempts.length > 0;
+  const rightHandAccuracy = rightHandAssessed
+    ? computeAccuracyPct(stats.rightAttempts, 100) / 100
+    : null;
+  const leftHandAccuracy = leftHandAssessed
+    ? computeAccuracyPct(stats.leftAttempts, 100) / 100
+    : null;
 
   const dominantErrorHand: 'right' | 'left' | 'both' | 'none' =
     stats.rightHandErrorCount === 0 && stats.leftHandErrorCount === 0
@@ -185,10 +191,21 @@ export function evaluateTwoHandPerformance(params: {
 
   const errorCategories = Array.from(stats.errorSet);
   const correct =
-    accuracyPct >= 80 && !stats.errorSet.has('missed-note') && stats.wrongHandCount === 0;
+    rightHandAssessed &&
+    leftHandAssessed &&
+    accuracyPct >= 80 &&
+    !stats.errorSet.has('missed-note') &&
+    stats.wrongHandCount === 0;
 
   let feedback: string;
-  if (accuracyPct === 100 && errorCategories.length === 0) {
+  if (!rightHandAssessed || !leftHandAssessed) {
+    const missingLabel = !rightHandAssessed && !leftHandAssessed
+      ? 'Neither hand was assessed.'
+      : !rightHandAssessed
+        ? 'Right hand was not assessed in this attempt.'
+        : 'Left hand was not assessed in this attempt.';
+    feedback = `Incomplete two-hand performance (${accuracyPct}%). ${missingLabel}`;
+  } else if (accuracyPct === 100 && errorCategories.length === 0) {
     feedback = `Clean two-hand coordination on ${payload.patternLabel.replace(/^Stage \d+:\s*/, '')} (${payload.keyLabel}, ${payload.timeSignature.join('/')}). Both hands stayed aligned.`;
   } else if (dominantErrorHand === 'left') {
     feedback = `Right hand held the melody cleanly, while the left hand (bass accompaniment) had ${stats.leftHandErrorCount} ${stats.leftHandErrorCount === 1 ? 'slip' : 'slips'}. ${stats.firstProblemDetail}`;
@@ -219,6 +236,8 @@ export function evaluateTwoHandPerformance(params: {
     simultaneousErrorCount: stats.simultaneousErrorCount,
     wrongHandCount: stats.wrongHandCount,
     dominantErrorHand,
+    rightHandAssessed,
+    leftHandAssessed,
     rightHandAccuracy,
     leftHandAccuracy,
   });

@@ -1,5 +1,5 @@
 import { NoteEvent, Piece } from '../../../types/music';
-import { computeExerciseId } from '../exerciseRegistry';
+import { computeExerciseId } from '../exerciseIdentity';
 import {
   CounterpointMotionType,
   ExerciseGeneratorConfig,

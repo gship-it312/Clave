@@ -13,6 +13,7 @@ import { midiToNoteName } from '../utils/musicTheory';
 import { GrandStaffView } from './GrandStaffView';
 import { PianoKeyboard } from './PianoKeyboard';
 import { PracticeWorkspace } from './PracticeWorkspace';
+import type { PracticeTransportState } from '../learning/practiceNavigation';
 
 interface SeventhChordExerciseViewProps {
   exercise: GeneratedExercise;
@@ -37,6 +38,7 @@ interface SeventhChordExerciseViewProps {
   onSessionComplete: (record: PracticeSessionRecord) => void;
   onOpenLibrary: () => void;
   onNextExercise?: () => void;
+  onTransportStateChange?: (state: PracticeTransportState | null) => void;
 }
 
 function isSeventhOutcome(
@@ -66,6 +68,7 @@ export const SeventhChordExerciseView: React.FC<SeventhChordExerciseViewProps> =
   onSessionComplete,
   onOpenLibrary,
   onNextExercise,
+  onTransportStateChange,
 }) => {
   const [kbStartOctave, setKbStartOctave] = useState<number>(3);
   if (!exercise.piece) return null;
@@ -146,6 +149,7 @@ export const SeventhChordExerciseView: React.FC<SeventhChordExerciseViewProps> =
           onOpenLibrary={onOpenLibrary}
           showInstructionalKeyHighlights={showKeyHighlights}
           onToggleInstructionalKeyHighlights={onToggleKeyHighlights}
+          onTransportStateChange={onTransportStateChange}
         />
       </div>
     );

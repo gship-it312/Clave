@@ -1,0 +1,19 @@
+=== COMMAND: npm ci ===
+=== TIMESTAMP: 2026-12-22T15:39:11Z ===
+
+added 549 packages, and audited 556 packages in 18s
+
+148 packages are looking for funding
+  run `npm fund` for details
+
+10 vulnerabilities (4 moderate, 5 high, 1 critical)
+
+To address issues that do not require attention, run:
+  npm audit fix
+
+To address all issues (including breaking changes), run:
+  npm audit fix --force
+
+Run `npm audit` for details.
+
+=== EXIT CODE: 0 ===

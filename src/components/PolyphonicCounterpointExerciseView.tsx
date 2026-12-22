@@ -10,6 +10,7 @@ import {
 } from '../learning/exercise/exerciseTypes';
 import { NoteAttempt, PracticeSessionRecord } from '../types/music';
 import { PracticeWorkspace } from './PracticeWorkspace';
+import type { PracticeTransportState } from '../learning/practiceNavigation';
 
 interface PolyphonicCounterpointExerciseViewProps {
   exercise: GeneratedExercise;
@@ -29,6 +30,7 @@ interface PolyphonicCounterpointExerciseViewProps {
   onSessionComplete: (record: PracticeSessionRecord) => void;
   onOpenLibrary: () => void;
   onNextExercise?: () => void;
+  onTransportStateChange?: (state: PracticeTransportState | null) => void;
 }
 
 function isCounterpointOutcome(
@@ -55,6 +57,7 @@ export const PolyphonicCounterpointExerciseView: React.FC<
   onSessionComplete,
   onOpenLibrary,
   onNextExercise,
+  onTransportStateChange,
 }) => {
   if (!exercise.piece) return null;
   const cpOutcome = isCounterpointOutcome(completedOutcome) ? completedOutcome : null;
@@ -126,7 +129,12 @@ export const PolyphonicCounterpointExerciseView: React.FC<
               <span>Upper: {Math.round(cpOutcome.upperVoiceAccuracy * 100)}%</span>
               <span>Lower: {Math.round(cpOutcome.lowerVoiceAccuracy * 100)}%</span>
               <span>Entrance Timing: {Math.round(cpOutcome.entranceTimingAccuracy * 100)}%</span>
-              <span>Independence: {Math.round(cpOutcome.rhythmicIndependenceScore * 100)}%</span>
+              <span>
+                Independence:{' '}
+                {cpOutcome.rhythmicIndependenceAssessed && cpOutcome.rhythmicIndependenceScore !== null
+                  ? `${Math.round(cpOutcome.rhythmicIndependenceScore * 100)}%`
+                  : 'Not assessed'}
+              </span>
             </div>
           </div>
         )}
@@ -151,6 +159,7 @@ export const PolyphonicCounterpointExerciseView: React.FC<
         onOpenLibrary={onOpenLibrary}
         showInstructionalKeyHighlights={showKeyHighlights}
         onToggleInstructionalKeyHighlights={onToggleKeyHighlights}
+        onTransportStateChange={onTransportStateChange}
       />
     </div>
   );

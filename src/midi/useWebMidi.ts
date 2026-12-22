@@ -22,6 +22,11 @@ interface UseWebMidiOptions {
   onNoteOn: (midi: number, velocity: number, eventTimeMs?: number) => void;
   onNoteOff: (midi: number) => void;
   onSustainChange?: (active: boolean, event?: SustainChangeEvent) => void;
+  onMidiRawMessage?: (
+    data: Uint8Array | number[],
+    activeNoteCount: number,
+    timestampMs: number
+  ) => boolean;
   sustainThreshold?: number;
 }
 
@@ -44,6 +49,7 @@ export function useWebMidi({
   onNoteOn,
   onNoteOff,
   onSustainChange,
+  onMidiRawMessage,
   sustainThreshold = 64,
 }: UseWebMidiOptions) {
   const initialThreshold = clampSustainThreshold(sustainThreshold);
@@ -69,6 +75,7 @@ export function useWebMidi({
   const onNoteOnRef = useRef(onNoteOn);
   const onNoteOffRef = useRef(onNoteOff);
   const onSustainRef = useRef(onSustainChange);
+  const onMidiRawMessageRef = useRef(onMidiRawMessage);
   const selectedIdRef = useRef(selectedDeviceId);
   const statusRef = useRef<MidiStatus>(status);
   statusRef.current = status;
@@ -84,6 +91,10 @@ export function useWebMidi({
   useEffect(() => {
     onSustainRef.current = onSustainChange;
   }, [onSustainChange]);
+
+  useEffect(() => {
+    onMidiRawMessageRef.current = onMidiRawMessage;
+  }, [onMidiRawMessage]);
 
   const syncTrackerTelemetry = useCallback(() => {
     if (!mountedRef.current) return;
@@ -182,10 +193,22 @@ export function useWebMidi({
   const handleMidiMessage = useCallback(
     (deviceId: string, event: MIDIMessageEvent) => {
       const normalizedTimestampMs = getEventTimestampMs(event.timeStamp);
+      const selectedId = selectedIdRef.current;
+      const deviceAllowed = selectedId === 'all' || selectedId === deviceId;
+      if (deviceAllowed && event.data && onMidiRawMessageRef.current) {
+        const consumed = onMidiRawMessageRef.current(
+          event.data,
+          trackerRef.current.getActiveNoteCount(),
+          normalizedTimestampMs
+        );
+        if (consumed) {
+          return;
+        }
+      }
       const dispatch = trackerRef.current.handleMessage(
         deviceId,
         event.data,
-        selectedIdRef.current,
+        selectedId,
         normalizedTimestampMs
       );
       if (!dispatch.accepted || !dispatch.event) {
@@ -243,6 +266,14 @@ export function useWebMidi({
       if (dispatch.event.type === 'allnotesoff') {
         for (const midi of dispatch.noteOffs) {
           onNoteOffRef.current(midi);
+        }
+        syncTrackerTelemetry();
+        return;
+      }
+
+      if (dispatch.event.type === 'resetcontrollers') {
+        if (dispatch.sustainChange !== null) {
+          onSustainRef.current?.(dispatch.sustainChange, dispatch.sustainEvent ?? undefined);
         }
         syncTrackerTelemetry();
       }

@@ -5,6 +5,7 @@ import {
   evaluateRhythmIdentification,
   evaluateRhythmPerformance,
   extractExpectedRhythmOnsets,
+  matchExpectedRhythmOnsets,
 } from '../src/learning/exercise/exerciseEvaluator.ts';
 import { defaultExerciseRegistry } from '../src/learning/exercise/exerciseRegistry.ts';
 import { ExerciseGeneratorConfig } from '../src/learning/exercise/exerciseTypes.ts';
@@ -273,5 +274,56 @@ describe('Learning Phase 4: Rhythm Generator & Timing Evaluation', () => {
     });
     assert.equal(rightRes.correct, true);
     assert.equal(rightRes.usedHint, true);
+  });
+
+  test('CL-006: uses global min-cost bipartite matching so greedy nearest-first does not strand adjacent taps', () => {
+    const direct = matchExpectedRhythmOnsets([0, 0.1], [0.1, 0.2], 0.1);
+    assert.equal(direct.matchedExp.size, 2);
+    assert.equal(direct.usedTaps.size, 2);
+
+    const gen = defaultExerciseRegistry.generate(
+      {
+        generatorId: RHYTHM_GENERATOR_ID,
+        exerciseType: 'rhythm-performance',
+        targetSkillIds: ['rhythm-basic-durations'],
+        difficulty: 2,
+        seed: 5,
+        constraints: {
+          clef: 'treble',
+          minMidi: 60,
+          maxMidi: 60,
+          allowAccidentals: false,
+          allowLedgerLines: true,
+          tempoBpm: 60,
+          timeSignature: [4, 4],
+          bars: 1,
+          hand: 'right',
+          hintAvailable: true,
+        },
+      },
+      1700000000000
+    );
+    assert.equal(gen.ok, true);
+    if (!gen.ok || gen.exercise.answerPayload.kind !== 'rhythm') return;
+
+    const syntheticEx = {
+      ...gen.exercise,
+      answerPayload: {
+        ...gen.exercise.answerPayload,
+        onsetBeats: [0, 0.1, 2, 3],
+        durationsBeats: [0.1, 1.9, 1, 1],
+        isRestAt: [false, false, true, true],
+        tiedFromPrevious: [false, false, false, false],
+      },
+    };
+    const outcome = evaluateRhythmPerformance(syntheticEx, {
+      tapBeats: [0.1, 0.2],
+      tempoBpm: 60,
+      hitWindowMs: 100, // 0.1 beats at 60 BPM
+      perfectWindowMs: 50,
+    });
+    assert.equal(outcome.rhythmPatternMatched, true);
+    assert.equal(outcome.missedCount, 0);
+    assert.equal(outcome.extraTapCount, 0);
   });
 });

@@ -289,7 +289,7 @@ export const MelodicMemoryExerciseView: React.FC<MelodicMemoryExerciseViewProps>
       <div className="rounded-2xl border border-[#E4E7EC] dark:border-[#222938] bg-white dark:bg-[#131822] p-5 space-y-4">
         {/* Audio & Stage Header */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-slate-600 dark:text-slate-300">
+          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-slate-600 dark:text-slate-300 min-w-0 flex-1">
             <span className="inline-flex items-center gap-1.5 font-semibold text-slate-900 dark:text-slate-100">
               <Ear className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" aria-hidden="true" />
               {payload.auralStageLabel ?? payload.stageLabel}
@@ -342,7 +342,7 @@ export const MelodicMemoryExerciseView: React.FC<MelodicMemoryExerciseViewProps>
             )}
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <div className="flex flex-wrap items-center gap-2 min-w-0">
             {!isStageD && !isStageEMelodic && !isStageEHarmonic && (
               <button
                 type="button"

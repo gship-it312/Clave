@@ -783,7 +783,8 @@ export interface PedalingAnswerPayload {
   sustainWindows: PedalingTransitionWindow[];
   expectedNotes: NoteEvent[];
   recommendedMode: PracticeMode;
-  requiresPhysicalHardwareVerification: true;
+  cc64HardwareTested: true;
+  measuresHalfPedalAndFootTechnique: false;
   hardwareBoundaryNote: string;
 }
 

@@ -1,0 +1,48 @@
+=== PRODUCTION RUNTIME CHECK ===
+=== TIMESTAMP: 2026-12-22T16:22:46Z ===
+
+=== Check for jsx-dev-runtime-*.js in dist/assets/ ===
+jsx-dev-runtime-*.js: NONE (PASS)
+
+=== JS chunks in dist/assets/ ===
+-rw-r--r-- 1 appuser appuser  34K Dec 22 16:21 dist/assets/composition-analyzers-BCkuvmdE.js
+-rw-r--r-- 1 appuser appuser 320K Dec 22 16:21 dist/assets/composition-intel-D37EYpC2.js
+-rw-r--r-- 1 appuser appuser 460K Dec 22 16:21 dist/assets/data-repertoire-Buz7kCit.js
+-rw-r--r-- 1 appuser appuser 278K Dec 22 16:21 dist/assets/exercise-views-DnxY-I8m.js
+-rw-r--r-- 1 appuser appuser 151K Dec 22 16:21 dist/assets/i18n-catalogs-B9hX1QDn.js
+-rw-r--r-- 1 appuser appuser 181K Dec 22 16:21 dist/assets/index-C8jm5p7i.js
+-rw-r--r-- 1 appuser appuser  27K Dec 22 16:21 dist/assets/learning-core-CAA_ZM7D.js
+-rw-r--r-- 1 appuser appuser 224K Dec 22 16:21 dist/assets/learning-curriculum-BUM4JLIA.js
+-rw-r--r-- 1 appuser appuser 103K Dec 22 16:21 dist/assets/learning-exercises-Bovz-24C.js
+-rw-r--r-- 1 appuser appuser  81K Dec 22 16:21 dist/assets/LessonsView-D4-Flwd_.js
+-rw-r--r-- 1 appuser appuser  70K Dec 22 16:21 dist/assets/MetricsDashboard-9FnpM6ER.js
+-rw-r--r-- 1 appuser appuser  70K Dec 22 16:21 dist/assets/MidiSetupPanel-BvRTCFn2.js
+-rw-r--r-- 1 appuser appuser 111K Dec 22 16:21 dist/assets/music-utils-DQ8uvQp5.js
+-rw-r--r-- 1 appuser appuser  97K Dec 22 16:21 dist/assets/RepertoireLibrary-DBSIeo2p.js
+-rw-r--r-- 1 appuser appuser 6.1K Dec 22 16:21 dist/assets/ReviewQueueView-BwmOCIMm.js
+-rw-r--r-- 1 appuser appuser  599 Dec 22 16:21 dist/assets/rolldown-runtime-WkwZ5CU-.js
+-rw-r--r-- 1 appuser appuser 9.0K Dec 22 16:21 dist/assets/SkillMapView-CjlQ3xq8.js
+-rw-r--r-- 1 appuser appuser 2.4K Dec 22 16:21 dist/assets/storage-core-DCuvySfB.js
+-rw-r--r-- 1 appuser appuser  17K Dec 22 16:21 dist/assets/vendor-icons-DXs3QXBf.js
+-rw-r--r-- 1 appuser appuser 214K Dec 22 16:21 dist/assets/vendor-react-CTym4sTV.js
+-rw-r--r-- 1 appuser appuser  371 Dec 22 16:21 dist/assets/web-DfcSL_8Q.js
+-rw-r--r-- 1 appuser appuser 8.3K Dec 22 16:21 dist/assets/web-DQ62k-mC.js
+-rw-r--r-- 1 appuser appuser 5.6K Dec 22 16:21 dist/assets/workbox-window.prod.es5-Bd17z0YL.js
+
+=== Marker occurrence counts across all dist/assets/*.js ===
+jsxDEV matches: 0
+jsx-dev-runtime matches: 0
+react-stack-top-frame matches: 0
+react.development matches: 0
+registerInternalModuleStart matches: 0
+__REACT_DEVTOOLS_GLOBAL_HOOK__ matches: 8
+bundleType values in vendor-react: bundleType:0
+
+=== Context for __REACT_DEVTOOLS_GLOBAL_HOOK__ (production react-dom checkDCE / inject) ===
+dist/assets/vendor-react-CTym4sTV.js:},e.version=`19.3.1`})),o=e(((e,t)=>{function n(){if(typeof __REACT_DEVTOOLS_GLOBAL_HOOK__<`u`&&typeof __REACT_DEVTOOLS_GLOBAL_HOOK__.checkDCE==`funct
+dist/assets/vendor-react-CTym4sTV.js:ion`)try{__REACT_DEVTOOLS_GLOBAL_HOOK__.checkDCE(n)}catch(e){console.error(e)}}n(),t.exports=a()}))
+dist/assets/vendor-react-CTym4sTV.js:urrentDispatcherRef:C,reconcilerVersion:`19.3.1`};if(typeof __REACT_DEVTOOLS_GLOBAL_HOOK__<`u`){var Jh=__REACT_DEVTOOLS_GLOBAL_HOOK__;if(!Jh.isDisable
+dist/assets/vendor-react-CTym4sTV.js:ent,Wf(e),new Wh(t)}})),c=e(((e,t)=>{function n(){if(typeof __REACT_DEVTOOLS_GLOBAL_HOOK__<`u`&&typeof __REACT_DEVTOOLS_GLOBAL_HOOK__.checkDCE==`funct
+dist/assets/vendor-react-CTym4sTV.js:ion`)try{__REACT_DEVTOOLS_GLOBAL_HOOK__.checkDCE(n)}catch(e){console.error(e)}}n(),t.exports=s()}))
+
+=== EXIT CODE: 0 ===

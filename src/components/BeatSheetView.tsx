@@ -99,7 +99,10 @@ export const BeatSheetView: React.FC<BeatSheetViewProps> = React.memo(({
   };
 
   return (
-    <div className="rounded-2xl border border-[#E4E7EC] dark:border-[#222938] bg-white dark:bg-[#131822] overflow-hidden">
+    <div
+      data-musical-surface="true"
+      className="rounded-2xl border border-[#E4E7EC] dark:border-[#222938] bg-white dark:bg-[#131822] overflow-hidden"
+    >
       <div className="px-4 py-2.5 border-b border-[#E4E7EC] dark:border-[#222938] flex flex-wrap items-center justify-between gap-2 text-xs">
         <span className="font-medium text-slate-800 dark:text-slate-100">
           Beat Sheet · Measure-by-Measure Reading Grid

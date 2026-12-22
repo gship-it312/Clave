@@ -9,7 +9,8 @@ export interface PolyphonicCounterpointEvaluationOutcome extends ExerciseEvaluat
   lowerVoiceAccuracy: number;
   entranceTimingAccuracy: number;
   voiceContinuityScore: number;
-  rhythmicIndependenceScore: number;
+  rhythmicIndependenceAssessed: boolean;
+  rhythmicIndependenceScore: number | null;
   voiceOverlapOrCrossingCount: number;
 }
 
@@ -79,8 +80,10 @@ export function evaluatePolyphonicCounterpointPerformance(params: {
     ...lowerStream.notes.filter((n) => !upperOnsets.has(n.startBeat)).map((n) => n.id),
   ]);
   const indepAttempts = attempts.filter((a) => independentIds.has(a.noteId.split('-err-')[0]));
-  const rhythmicIndependenceScore =
-    indepAttempts.length > 0 ? computeAccuracyPct(indepAttempts, 100) / 100 : 1;
+  const rhythmicIndependenceAssessed = independentIds.size > 0 && indepAttempts.length > 0;
+  const rhythmicIndependenceScore = rhythmicIndependenceAssessed
+    ? computeAccuracyPct(indepAttempts, 0) / 100
+    : null;
 
   const missedNotesCount = attempts.filter((a) => a.judgment === 'miss' && a.playedMidi === null).length;
   const voiceContinuityScore =
@@ -130,6 +133,7 @@ export function evaluatePolyphonicCounterpointPerformance(params: {
     lowerVoiceAccuracy,
     entranceTimingAccuracy,
     voiceContinuityScore,
+    rhythmicIndependenceAssessed,
     rhythmicIndependenceScore,
     voiceOverlapOrCrossingCount,
   });

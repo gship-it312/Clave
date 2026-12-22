@@ -13,33 +13,51 @@ import type { SustainChangeEvent } from '../midi/midiEventNormalizer';
 import {
   buildPracticeSteps,
   canAcceptAttempt,
-  collectMissedFlowNotes,
   computeAccuracyPct,
   evaluateFlowNoteInput,
   evaluateWaitStepInput,
   getSessionResetKey,
   getTotalMeasures,
   isDuplicateNoteOnEvent,
-  isNoteInPracticeScope,
   normalizeLoopRange,
   summarizeSession,
   transitionSessionState,
 } from '../engine/practiceEngine';
 import {
-  MusicalTimeline,
   createTimeline,
   getBeatAt,
   getBeatRangeForLoop,
   getMetronomeTick,
   getMsPerBeat,
-  pauseTimeline,
-  seekTimeline,
-  setTimelineTempo,
-  startOrResumeTimeline,
 } from '../engine/timingEngine';
 import { resolveInputTimeMs } from '../engine/inputTime';
+import {
+  FlowCountInMode,
+  evaluateArmedFirstNote,
+  findArmedTargetStep,
+  transitionFlowPhase,
+} from '../engine/flowStart';
+import {
+  computeTargetMidiNotes,
+  fitKeyboardWindowToTargets,
+  getInitialSessionFeedback,
+  resolveInitialKeyboardWindow,
+  shouldResetWaitChordHold,
+} from '../engine/practiceSessionHelpers';
+import {
+  PracticeFeedbackUpdate,
+  dispatchAccompanimentPlayback,
+  formatFlowArmedMissFeedback,
+  formatFlowArmedStartFeedback,
+  formatFlowRunningHitFeedback,
+  formatFlowRunningMissFeedback,
+  formatWaitAlreadySatisfiedFeedback,
+  formatWaitIncompleteChordFeedback,
+  formatWaitMatchFeedback,
+  formatWaitMissFeedback,
+} from '../engine/practiceSessionEvaluation';
+import { usePracticePlayback } from './usePracticePlayback';
 import { getActiveNotesSnapshot, subscribeActiveNotes } from '../midi/activeNotesStore';
-import { describeIntervalError, midiToNoteName } from '../utils/musicTheory';
 import { pianoSynth } from '../audio/pianoSynth';
 
 export interface PracticeLoopRequest {
@@ -54,6 +72,10 @@ export interface UsePracticeSessionParams {
   initialMode?: PracticeMode;
   initialHandFilter?: PracticeHandFilter;
   initialLoopRequest?: PracticeLoopRequest | null;
+  initialCountInMode?: FlowCountInMode;
+  initialStartOnFirstNote?: boolean;
+  onFlowCountInModeChange?: (mode: FlowCountInMode) => void;
+  onFlowStartOnFirstNoteChange?: (enabled: boolean) => void;
   activeMidiNotes?: Set<number>;
   registerPracticeNoteHandler: (
     fn: (
@@ -74,6 +96,10 @@ export function usePracticeSession({
   initialMode = 'wait',
   initialHandFilter,
   initialLoopRequest,
+  initialCountInMode,
+  initialStartOnFirstNote = false,
+  onFlowCountInModeChange,
+  onFlowStartOnFirstNoteChange,
   activeMidiNotes,
   registerPracticeNoteHandler,
   registerSustainConsumer,
@@ -89,13 +115,15 @@ export function usePracticeSession({
   const [muted, setMuted] = useState<boolean>(false);
 
   // Responsive keyboard window (defaults narrower on phones so touch targets stay roomy)
-  const [octaveSpan, setOctaveSpan] = useState<2 | 3 | 4>(() => {
-    if (typeof window === 'undefined') return 4;
-    return window.innerWidth < 640 ? 2 : window.innerWidth < 1024 ? 3 : 4;
-  });
-  const [baseOctave, setBaseOctave] = useState<number>(() =>
-    typeof window !== 'undefined' && window.innerWidth < 640 ? 4 : 3
+  const initialWindow = useMemo(
+    () =>
+      resolveInitialKeyboardWindow(
+        typeof window === 'undefined' ? undefined : window.innerWidth
+      ),
+    []
   );
+  const [octaveSpan, setOctaveSpan] = useState<2 | 3 | 4>(initialWindow.octaveSpan);
+  const [baseOctave, setBaseOctave] = useState<number>(initialWindow.baseOctave);
 
   // A-B Measure Loop
   const totalMeasures = useMemo(() => getTotalMeasures(piece), [piece]);
@@ -163,8 +191,6 @@ export function usePracticeSession({
   const [sessionStatus, setSessionStatus] = useState<SessionLifecycleState>(() =>
     steps.length === 0 ? 'idle' : 'ready'
   );
-  const [isPlayingFlow, setIsPlayingFlow] = useState<boolean>(false);
-  const [isDemoPlaying, setIsDemoPlaying] = useState<boolean>(false);
   const [currentStepIdx, setCurrentStepIdx] = useState<number>(0);
   const [currentBeat, setCurrentBeat] = useState<number>(0);
   const [judgments, setJudgments] = useState<Record<string, NoteJudgment>>({});
@@ -177,6 +203,8 @@ export function usePracticeSession({
 
   // Mutable refs for accurate timing in rAF and MIDI callbacks
   const sessionStatusRef = useRef<SessionLifecycleState>(steps.length === 0 ? 'idle' : 'ready');
+  const mutedRef = useRef<boolean>(muted);
+  mutedRef.current = muted;
   const sessionVersionRef = useRef<number>(0);
   const activeTimersRef = useRef<Set<number>>(new Set());
   const attemptsRef = useRef<NoteAttempt[]>([]);
@@ -191,8 +219,6 @@ export function usePracticeSession({
   const currentStepIdxRef = useRef<number>(0);
   const currentBeatRef = useRef<number>(0);
   const judgmentsRef = useRef<Record<string, NoteJudgment>>({});
-  const lastMetronomeTickRef = useRef<number>(-1);
-  const autoPlayedNotesRef = useRef<Set<string>>(new Set());
   const activeMidiNotesRef = useRef<Set<number>>(activeMidiNotes ?? getActiveNotesSnapshot());
   const hasExternalActiveMidiRef = useRef<boolean>(activeMidiNotes !== undefined);
   hasExternalActiveMidiRef.current = activeMidiNotes !== undefined;
@@ -205,10 +231,10 @@ export function usePracticeSession({
   tempoBpmRef.current = tempoBpm;
   const metronomeOnRef = useRef<boolean>(metronomeOn);
   metronomeOnRef.current = metronomeOn;
-  const flowTimelineRef = useRef<MusicalTimeline>(createTimeline(0, tempoBpm, false, 0));
-  const demoTimelineRef = useRef<MusicalTimeline>(createTimeline(0, tempoBpm, false, 0));
   const stepsRef = useRef(steps);
   stepsRef.current = steps;
+  const resetSessionRef = useRef<() => void>(() => {});
+  const finishSessionRef = useRef<() => void>(() => {});
 
   const clearAllTimers = useCallback(() => {
     for (const id of activeTimersRef.current) {
@@ -236,6 +262,73 @@ export function usePracticeSession({
     };
   }, [clearAllTimers]);
 
+  const applyFeedback = useCallback((update: PracticeFeedbackUpdate | null) => {
+    if (!update) return;
+    setFeedbackText(update.text);
+    setFeedbackTone(update.tone);
+  }, []);
+
+  const {
+    flowCountInMode,
+    flowStartOnFirstNote,
+    flowPhase,
+    countInState,
+    isPlayingFlow,
+    isDemoPlaying,
+    flowPhaseRef,
+    flowCountInModeRef,
+    flowStartOnFirstNoteRef,
+    flowTimelineRef,
+    lastMetronomeTickRef,
+    autoPlayedNotesRef,
+    updateFlowPhase,
+    resetPlayback,
+    completePlayback,
+    handleJumpToBeat,
+    setFlowCountInMode,
+    setFlowStartOnFirstNote,
+    cancelFlowStart,
+    toggleFlowPlayback,
+    toggleDemoPlayback,
+  } = usePracticePlayback({
+    piece,
+    practiceMode,
+    handFilter,
+    tempoBpm,
+    tempoBpmRef,
+    metronomeOnRef,
+    mutedRef,
+    activeLoopRange,
+    steps,
+    completedSummaryExists: completedSummary !== null,
+    initialCountInMode,
+    initialStartOnFirstNote,
+    onFlowCountInModeChange,
+    onFlowStartOnFirstNoteChange,
+    sessionVersionRef,
+    sessionStatusRef,
+    setSessionStatus,
+    sessionStartTimeRef,
+    currentStepIdxRef,
+    setCurrentStepIdx,
+    currentBeatRef,
+    setCurrentBeat,
+    judgmentsRef,
+    setJudgments,
+    recordedNoteIdsRef,
+    weakNotesRef,
+    attemptsRef,
+    streakRef,
+    setStreak,
+    setLiveAccuracy,
+    satisfiedNoteIdsRef,
+    chordPressTimeRef,
+    applyFeedback,
+    scheduleTimeout,
+    resetSessionRef,
+    finishSessionRef,
+  });
+
   const checkIncompleteChordRelease = useCallback(
     (heldNotes: Set<number>) => {
       // In Wait Mode, if a multi-note chord was started via physical keys/multi-touch
@@ -248,36 +341,27 @@ export function usePracticeSession({
         const step = stepsRef.current[currentStepIdxRef.current];
         if (
           step &&
-          step.notes.length > 1 &&
-          satisfiedNoteIdsRef.current.size > 0 &&
-          satisfiedNoteIdsRef.current.size < step.notes.length
+          shouldResetWaitChordHold({
+            step,
+            satisfiedNoteIds: satisfiedNoteIdsRef.current,
+            heldNotes,
+            chordPressTimes: chordPressTimeRef.current,
+            nowMs: Date.now(),
+          })
         ) {
-          const now = Date.now();
-          const stillValid = Array.from(satisfiedNoteIdsRef.current).some((nid) => {
-            const noteObj = step.notes.find((n) => n.id === nid);
-            if (!noteObj) return false;
-            const t = chordPressTimeRef.current.get(nid) || 0;
-            return heldNotes.has(noteObj.midi) || now - t <= 280;
-          });
-          if (!stillValid) {
-            const nextJ = { ...judgmentsRef.current };
-            for (const nid of satisfiedNoteIdsRef.current) {
-              delete nextJ[nid];
-            }
-            judgmentsRef.current = nextJ;
-            setJudgments(nextJ);
-            satisfiedNoteIdsRef.current = new Set();
-            chordPressTimeRef.current.clear();
-            const names = step.notes
-              .map((n) => midiToNoteName(n.midi, piece.sharpsOrFlats < 0))
-              .join(' + ');
-            setFeedbackText(`Press together: ${names}`);
-            setFeedbackTone('warn');
+          const nextJ = { ...judgmentsRef.current };
+          for (const nid of satisfiedNoteIdsRef.current) {
+            delete nextJ[nid];
           }
+          judgmentsRef.current = nextJ;
+          setJudgments(nextJ);
+          satisfiedNoteIdsRef.current = new Set();
+          chordPressTimeRef.current.clear();
+          applyFeedback(formatWaitIncompleteChordFeedback(step, piece.sharpsOrFlats < 0));
         }
       }
     },
-    [practiceMode, piece.sharpsOrFlats]
+    [practiceMode, piece.sharpsOrFlats, applyFeedback]
   );
 
   useEffect(() => {
@@ -297,8 +381,6 @@ export function usePracticeSession({
   const resetSession = useCallback(() => {
     sessionVersionRef.current += 1;
     clearAllTimers();
-    setIsPlayingFlow(false);
-    setIsDemoPlaying(false);
     pianoSynth.stopAll();
 
     const currentSteps = stepsRef.current;
@@ -307,6 +389,7 @@ export function usePracticeSession({
     setSessionStatus(nextLifecycle);
 
     const firstBeat = currentSteps[0]?.startBeat ?? 0;
+    resetPlayback(firstBeat);
     setCurrentStepIdx(0);
     currentStepIdxRef.current = 0;
     setCurrentBeat(firstBeat);
@@ -327,20 +410,15 @@ export function usePracticeSession({
     setStreak(0);
     setLiveAccuracy(100);
     setCompletedSummary(null);
-    lastMetronomeTickRef.current = -1;
-    autoPlayedNotesRef.current = new Set();
-    const nowPerf = typeof performance !== 'undefined' ? performance.now() : 0;
-    flowTimelineRef.current = createTimeline(firstBeat, tempoBpmRef.current, false, nowPerf);
-    demoTimelineRef.current = createTimeline(firstBeat, tempoBpmRef.current, false, nowPerf);
     setFeedbackText(
-      nextLifecycle === 'idle'
-        ? 'No notes match the active hand or loop filter.'
-        : practiceMode === 'wait'
-          ? 'Wait Mode active — play the highlighted note(s) at your own pace.'
-          : 'Press Start Flow to begin tempo-synced practice.'
+      getInitialSessionFeedback({
+        lifecycle: nextLifecycle,
+        practiceMode,
+        flowStartOnFirstNote: flowStartOnFirstNoteRef.current,
+      })
     );
     setFeedbackTone('neutral');
-  }, [clearAllTimers, practiceMode]);
+  }, [clearAllTimers, practiceMode, resetPlayback, flowStartOnFirstNoteRef]);
 
   useEffect(() => {
     resetSession();
@@ -351,7 +429,7 @@ export function usePracticeSession({
     const nextState = transitionSessionState(sessionStatusRef.current, 'COMPLETE');
     sessionStatusRef.current = nextState;
     setSessionStatus(nextState);
-    setIsPlayingFlow(false);
+    completePlayback();
     const durationSec = (Date.now() - sessionStartTimeRef.current) / 1000;
     const capturedSustain = [...sustainTransitionsRef.current];
     const summary = summarizeSession({
@@ -372,7 +450,10 @@ export function usePracticeSession({
     onReleaseSessionPedalRef.current?.('session-end');
     onSessionComplete(summary);
     onDetailedSessionComplete?.(summary, completedAttempts);
-  }, [piece, practiceMode, handFilter, tempoBpm, onSessionComplete, onDetailedSessionComplete]);
+  }, [piece, practiceMode, handFilter, tempoBpm, onSessionComplete, onDetailedSessionComplete, completePlayback]);
+
+  resetSessionRef.current = resetSession;
+  finishSessionRef.current = finishSession;
 
   // Evaluate incoming note in Wait Mode or Tempo Flow Mode
   const evaluatePlayedNote = useCallback(
@@ -391,7 +472,7 @@ export function usePracticeSession({
       }
       lastNoteOnByMidiRef.current.set(midi, now);
 
-      if (sessionStatusRef.current === 'ready') {
+      if (practiceMode === 'wait' && sessionStatusRef.current === 'ready') {
         const nextState = transitionSessionState(sessionStatusRef.current, 'START');
         sessionStatusRef.current = nextState;
         setSessionStatus(nextState);
@@ -419,16 +500,14 @@ export function usePracticeSession({
         });
 
         if (result.outcome === 'already_satisfied') {
-          const remaining = step.notes
-            .filter((n) => !satisfiedNoteIdsRef.current.has(n.id))
-            .map((n) => midiToNoteName(n.midi, piece.sharpsOrFlats < 0))
-            .join(' + ');
-          if (remaining) {
-            setFeedbackText(
-              `Holding ${midiToNoteName(midi, piece.sharpsOrFlats < 0)} · Press ${remaining}`
-            );
-            setFeedbackTone('neutral');
-          }
+          applyFeedback(
+            formatWaitAlreadySatisfiedFeedback({
+              step,
+              satisfiedNoteIds: satisfiedNoteIdsRef.current,
+              playedMidi: midi,
+              preferFlats: piece.sharpsOrFlats < 0,
+            })
+          );
           return;
         }
 
@@ -463,7 +542,7 @@ export function usePracticeSession({
 
           if (result.stepCompleted) {
             if (handFilter !== 'both') {
-              const { maxBeat } = getBeatRangeForLoop(
+              const { minBeat, maxBeat } = getBeatRangeForLoop(
                 piece.timeSignature,
                 piece.totalBeats,
                 activeLoopRange
@@ -472,30 +551,38 @@ export function usePracticeSession({
                 maxBeat,
                 currentSteps[currentStepIdxRef.current + 1]?.startBeat ?? maxBeat
               );
-              piece.notes.forEach((n) => {
-                if (
-                  n.hand !== handFilter &&
-                  n.startBeat >= step.startBeat - 0.01 &&
-                  n.startBeat < nextBeatBound - 0.01 &&
-                  !autoPlayedNotesRef.current.has(n.id)
-                ) {
-                  autoPlayedNotesRef.current.add(n.id);
-                  pianoSynth.noteOn(n.midi, 58);
-                  scheduleTimeout(
-                    () => pianoSynth.noteOff(n.midi),
-                    Math.min(900, n.durationBeats * 450)
-                  );
-                }
+              dispatchAccompanimentPlayback({
+                notes: piece.notes,
+                handFilter,
+                minBeat,
+                maxBeat,
+                startBeatFloor: step.startBeat - 0.01,
+                maxStartBeat: nextBeatBound - 0.01,
+                startBeatCeilingInclusive: false,
+                alreadyPlayedIds: autoPlayedNotesRef.current,
+                velocity: 58,
+                msPerBeat: 500,
+                durationCapMs: 900,
+                noteOn: (m, vel) => pianoSynth.noteOn(m, vel),
+                noteOff: (m) => pianoSynth.noteOff(m),
+                scheduleTimeout,
               });
             }
 
-            const chordLabel = step.notes
-              .map((n) => midiToNoteName(n.midi, piece.sharpsOrFlats < 0))
-              .join(' + ');
             const nextIdx = currentStepIdxRef.current + 1;
-            if (nextIdx >= currentSteps.length) {
-              setFeedbackText(`Hit ${chordLabel} · Passage complete`);
-              setFeedbackTone('success');
+            const isFinalStep = nextIdx >= currentSteps.length;
+            applyFeedback(
+              formatWaitMatchFeedback({
+                step,
+                satisfiedNoteIds: satisfiedNoteIdsRef.current,
+                playedMidi: midi,
+                source,
+                stepCompleted: true,
+                isFinalStep,
+                preferFlats: piece.sharpsOrFlats < 0,
+              })
+            );
+            if (isFinalStep) {
               finishSession();
             } else {
               currentStepIdxRef.current = nextIdx;
@@ -505,29 +592,31 @@ export function usePracticeSession({
               setCurrentBeat(nextBeat);
               satisfiedNoteIdsRef.current = new Set();
               chordPressTimeRef.current.clear();
-              setFeedbackText(`Hit ${chordLabel}`);
-              setFeedbackTone('success');
             }
           } else {
-            const remaining = step.notes
-              .filter((n) => !satisfiedNoteIdsRef.current.has(n.id))
-              .map((n) => midiToNoteName(n.midi, piece.sharpsOrFlats < 0))
-              .join(' + ');
-            setFeedbackText(
-              source === 'mouse'
-                ? `Clicked ${midiToNoteName(midi, piece.sharpsOrFlats < 0)} · Click remaining: ${remaining}`
-                : `Hold ${midiToNoteName(midi, piece.sharpsOrFlats < 0)} + ${remaining} together`
+            applyFeedback(
+              formatWaitMatchFeedback({
+                step,
+                satisfiedNoteIds: satisfiedNoteIdsRef.current,
+                playedMidi: midi,
+                source,
+                stepCompleted: false,
+                isFinalStep: false,
+                preferFlats: piece.sharpsOrFlats < 0,
+              })
             );
-            setFeedbackTone('success');
           }
         } else {
           if (result.targetNote) {
             weakNotesRef.current[result.targetNote.midi] =
               (weakNotesRef.current[result.targetNote.midi] || 0) + 1;
-            setFeedbackText(
-              describeIntervalError(midi, result.targetNote.midi, piece.sharpsOrFlats < 0)
+            applyFeedback(
+              formatWaitMissFeedback({
+                playedMidi: midi,
+                targetNote: result.targetNote,
+                preferFlats: piece.sharpsOrFlats < 0,
+              })
             );
-            setFeedbackTone('error');
           }
           if (result.newAttempts.length > 0) {
             attemptsRef.current.push(...result.newAttempts);
@@ -548,12 +637,128 @@ export function usePracticeSession({
       }
 
       // Tempo Flow Mode evaluation
-      if (!isPlayingFlow) return;
+      if (flowPhaseRef.current === 'counting-in') {
+        return;
+      }
+
       const { minBeat, maxBeat } = getBeatRangeForLoop(
         piece.timeSignature,
         piece.totalBeats,
         activeLoopRange
       );
+
+      if (flowPhaseRef.current === 'armed') {
+        const targetStep = findArmedTargetStep({
+          steps: stepsRef.current,
+          currentBeat: currentBeatRef.current,
+          recordedNoteIds: recordedNoteIdsRef.current,
+        });
+        const armedEval = evaluateArmedFirstNote({
+          targetStep,
+          playedMidi: midi,
+          activeHeldMidis: hasExternalActiveMidiRef.current
+            ? activeMidiNotesRef.current
+            : getActiveNotesSnapshot(),
+          recordedNoteIds: recordedNoteIdsRef.current,
+          handFilter,
+          minBeat,
+          maxBeat,
+          timestampMs: now,
+          velocity,
+          inputSource: source,
+        });
+
+        if (!armedEval.matched || armedEval.triggerBeat === null) {
+          applyFeedback(
+            formatFlowArmedMissFeedback({
+              playedMidi: midi,
+              expectedNote: armedEval.expectedNote,
+              preferFlats: piece.sharpsOrFlats < 0,
+            })
+          );
+          setWrongMidiNotes((prev) => new Set(prev).add(midi));
+          scheduleTimeout(() => {
+            setWrongMidiNotes((prev) => {
+              const next = new Set(prev);
+              next.delete(midi);
+              return next;
+            });
+          }, 260);
+          return;
+        }
+
+        if (sessionStatusRef.current === 'ready') {
+          const nextState = transitionSessionState(sessionStatusRef.current, 'START');
+          sessionStatusRef.current = nextState;
+          setSessionStatus(nextState);
+          sessionStartTimeRef.current = now;
+        }
+
+        const inputTimeMs = resolveInputTimeMs(eventTimeMs, performance.now());
+        const triggerBeat = armedEval.triggerBeat;
+        flowTimelineRef.current = createTimeline(triggerBeat, tempoBpmRef.current, true, inputTimeMs);
+        currentBeatRef.current = triggerBeat;
+        setCurrentBeat(triggerBeat);
+        lastMetronomeTickRef.current = getMetronomeTick(triggerBeat, piece.timeSignature).tickIndex;
+
+        const nextJ = { ...judgmentsRef.current };
+        for (const note of armedEval.matchedNotes) {
+          recordedNoteIdsRef.current.add(note.id);
+          nextJ[note.id] = 'perfect';
+        }
+        judgmentsRef.current = nextJ;
+        setJudgments(nextJ);
+
+        if (armedEval.newAttempts.length > 0) {
+          attemptsRef.current.push(...armedEval.newAttempts);
+          setLiveAccuracy(computeAccuracyPct(attemptsRef.current, 100));
+          streakRef.current += armedEval.newAttempts.length;
+          if (streakRef.current > maxStreakRef.current) {
+            maxStreakRef.current = streakRef.current;
+          }
+          setStreak(streakRef.current);
+        }
+
+        if (handFilter !== 'both') {
+          dispatchAccompanimentPlayback({
+            notes: piece.notes,
+            handFilter,
+            minBeat,
+            maxBeat,
+            maxStartBeat: triggerBeat + 0.001,
+            alreadyPlayedIds: autoPlayedNotesRef.current,
+            velocity: 56,
+            msPerBeat: getMsPerBeat(tempoBpmRef.current),
+            durationCapMs: 1200,
+            noteOn: (m, vel) => pianoSynth.noteOn(m, vel),
+            noteOff: (m) => pianoSynth.noteOff(m),
+            scheduleTimeout,
+          });
+        }
+
+        updateFlowPhase(
+          transitionFlowPhase(flowPhaseRef.current, 'FIRST_CORRECT_NOTE', {
+            countInMode: flowCountInModeRef.current,
+            startOnFirstCorrectNote: flowStartOnFirstNoteRef.current,
+          })
+        );
+        applyFeedback(
+          formatFlowArmedStartFeedback({
+            matchedNotes: armedEval.matchedNotes,
+            preferFlats: piece.sharpsOrFlats < 0,
+          })
+        );
+        return;
+      }
+
+      if (flowPhaseRef.current !== 'running') return;
+      if (sessionStatusRef.current === 'ready') {
+        const nextState = transitionSessionState(sessionStatusRef.current, 'START');
+        sessionStatusRef.current = nextState;
+        setSessionStatus(nextState);
+        sessionStartTimeRef.current = now;
+      }
+
       const inputTimeMs = resolveInputTimeMs(eventTimeMs, performance.now());
       const exactBeat = flowTimelineRef.current.running
         ? getBeatAt(flowTimelineRef.current, inputTimeMs)
@@ -589,30 +794,26 @@ export function usePracticeSession({
         if (streakRef.current > maxStreakRef.current) maxStreakRef.current = streakRef.current;
         setStreak(streakRef.current);
 
-        const offsetLabel =
-          flowResult.offsetMs >= 0 ? `+${flowResult.offsetMs}` : `${flowResult.offsetMs}`;
-        if (flowResult.judgment === 'perfect') {
-          setFeedbackText(
-            `Perfect ${midiToNoteName(midi, piece.sharpsOrFlats < 0)} (${offsetLabel} ms)`
-          );
-          setFeedbackTone('success');
-        } else {
-          setFeedbackText(
-            `${flowResult.judgment === 'early' ? 'Early' : 'Late'} ${midiToNoteName(midi, piece.sharpsOrFlats < 0)} (${offsetLabel} ms)`
-          );
-          setFeedbackTone('warn');
-        }
+        applyFeedback(
+          formatFlowRunningHitFeedback({
+            judgment: flowResult.judgment,
+            offsetMs: flowResult.offsetMs,
+            playedMidi: midi,
+            preferFlats: piece.sharpsOrFlats < 0,
+          })
+        );
       } else {
         attemptsRef.current.push(flowResult.attempt);
         setLiveAccuracy(computeAccuracyPct(attemptsRef.current, 100));
         streakRef.current = 0;
         setStreak(0);
-        setFeedbackText(
-          flowResult.attempt.expectedMidi !== midi
-            ? describeIntervalError(midi, flowResult.attempt.expectedMidi, piece.sharpsOrFlats < 0)
-            : `Extra note ${midiToNoteName(midi, piece.sharpsOrFlats < 0)}`
+        applyFeedback(
+          formatFlowRunningMissFeedback({
+            playedMidi: midi,
+            expectedMidi: flowResult.attempt.expectedMidi,
+            preferFlats: piece.sharpsOrFlats < 0,
+          })
         );
-        setFeedbackTone('error');
         setWrongMidiNotes((prev) => new Set(prev).add(midi));
         scheduleTimeout(() => {
           setWrongMidiNotes((prev) => {
@@ -630,41 +831,20 @@ export function usePracticeSession({
       handFilter,
       piece,
       activeLoopRange,
-      isPlayingFlow,
       finishSession,
       scheduleTimeout,
+      updateFlowPhase,
+      applyFeedback,
+      flowPhaseRef,
+      flowTimelineRef,
+      lastMetronomeTickRef,
+      autoPlayedNotesRef,
+      flowCountInModeRef,
+      flowStartOnFirstNoteRef,
     ]
   );
 
-  // Sync tempo changes smoothly onto active timelines without restarting playback
-  useEffect(() => {
-    const nowMs = typeof performance !== 'undefined' ? performance.now() : 0;
-    flowTimelineRef.current = setTimelineTempo(flowTimelineRef.current, tempoBpm, nowMs);
-    demoTimelineRef.current = setTimelineTempo(demoTimelineRef.current, tempoBpm, nowMs);
-  }, [tempoBpm]);
 
-  // Pause active playback cleanly if tab becomes hidden so throttling never skips bars
-  useEffect(() => {
-    const onVisibilityChange = () => {
-      if (!document.hidden) return;
-      const nowMs = performance.now();
-      if (flowTimelineRef.current.running) {
-        flowTimelineRef.current = pauseTimeline(flowTimelineRef.current, nowMs);
-        currentBeatRef.current = flowTimelineRef.current.anchorBeat;
-        setCurrentBeat(flowTimelineRef.current.anchorBeat);
-        setIsPlayingFlow(false);
-        pianoSynth.stopAll();
-        setFeedbackText('Flow Mode paused while tab was hidden · Press Start Flow to resume.');
-        setFeedbackTone('warn');
-      }
-      if (demoTimelineRef.current.running) {
-        demoTimelineRef.current = pauseTimeline(demoTimelineRef.current, nowMs);
-        setIsDemoPlaying(false);
-      }
-    };
-    document.addEventListener('visibilitychange', onVisibilityChange);
-    return () => document.removeEventListener('visibilitychange', onVisibilityChange);
-  }, []);
 
   // Register handler with root MIDI + QWERTY + Touch pipeline
   useEffect(() => {
@@ -696,281 +876,70 @@ export function usePracticeSession({
     };
   }, [registerSustainConsumer, completedSummary, sessionStatus]);
 
-  // Tempo Flow Mode animation loop (monotonic performance.now() anchored timeline)
-  useEffect(() => {
-    if (!isPlayingFlow || practiceMode !== 'flow') return;
-    if (!canAcceptAttempt(sessionStatusRef.current)) return;
 
-    const capturedVersion = sessionVersionRef.current;
+
+  const armedTargetStep = useMemo(() => {
+    if (practiceMode !== 'flow' || flowPhase !== 'armed') return null;
+    return findArmedTargetStep({
+      steps,
+      currentBeat,
+      recordedNoteIds: recordedNoteIdsRef.current,
+    });
+  }, [practiceMode, flowPhase, steps, currentBeat]);
+
+  const targetMidiNotes = useMemo(() => {
     const { minBeat, maxBeat } = getBeatRangeForLoop(
       piece.timeSignature,
       piece.totalBeats,
       activeLoopRange
     );
-
-    const startNow = performance.now();
-    flowTimelineRef.current = startOrResumeTimeline(
-      seekTimeline(
-        setTimelineTempo(flowTimelineRef.current, tempoBpmRef.current, startNow),
-        Math.max(minBeat, currentBeatRef.current),
-        startNow
-      ),
-      startNow
-    );
-
-    let rafId = 0;
-    if (sessionStatusRef.current === 'ready') {
-      const nextState = transitionSessionState(sessionStatusRef.current, 'START');
-      sessionStatusRef.current = nextState;
-      setSessionStatus(nextState);
-      sessionStartTimeRef.current = Date.now();
-    }
-
-    const tick = (now: number) => {
-      if (
-        sessionVersionRef.current !== capturedVersion ||
-        !canAcceptAttempt(sessionStatusRef.current)
-      ) {
-        return;
-      }
-      const nextBeat = getBeatAt(flowTimelineRef.current, now);
-      const activeTempo = flowTimelineRef.current.tempoBpm;
-      const msPerBeat = getMsPerBeat(activeTempo);
-      currentBeatRef.current = nextBeat;
-      setCurrentBeat(nextBeat);
-
-      const { tickIndex, isDownbeat } = getMetronomeTick(nextBeat, piece.timeSignature);
-      if (
-        metronomeOnRef.current &&
-        nextBeat >= minBeat - 1e-6 &&
-        tickIndex > lastMetronomeTickRef.current
-      ) {
-        lastMetronomeTickRef.current = tickIndex;
-        pianoSynth.playMetronomeClick(isDownbeat);
-      }
-
-      if (handFilter !== 'both') {
-        for (const n of piece.notes) {
-          if (
-            n.hand !== handFilter &&
-            n.startBeat >= minBeat - 0.001 &&
-            n.startBeat < maxBeat - 0.001 &&
-            n.startBeat <= nextBeat &&
-            !autoPlayedNotesRef.current.has(n.id)
-          ) {
-            autoPlayedNotesRef.current.add(n.id);
-            pianoSynth.noteOn(n.midi, 56);
-            scheduleTimeout(
-              () => pianoSynth.noteOff(n.midi),
-              Math.min(1200, n.durationBeats * msPerBeat * 0.9)
-            );
-          }
-        }
-      }
-
-      const { missedNotes, missAttempts } = collectMissedFlowNotes({
-        notes: piece.notes,
-        handFilter,
-        minBeat,
-        maxBeat,
-        nowBeat: nextBeat,
-        tempoBpm: activeTempo,
-        judgments: judgmentsRef.current,
-        recordedNoteIds: recordedNoteIdsRef.current,
-        timestampMs: Date.now(),
-      });
-      if (missedNotes.length > 0) {
-        for (let i = 0; i < missedNotes.length; i++) {
-          const n = missedNotes[i];
-          judgmentsRef.current[n.id] = 'miss';
-          recordedNoteIdsRef.current.add(n.id);
-          weakNotesRef.current[n.midi] = (weakNotesRef.current[n.midi] || 0) + 1;
-          attemptsRef.current.push(missAttempts[i]);
-        }
-        streakRef.current = 0;
-        setJudgments({ ...judgmentsRef.current });
-        setStreak(0);
-        setLiveAccuracy(computeAccuracyPct(attemptsRef.current, 100));
-      }
-
-      if (nextBeat >= maxBeat + 0.5) {
-        flowTimelineRef.current = pauseTimeline(flowTimelineRef.current, now);
-        finishSession();
-        return;
-      }
-
-      rafId = requestAnimationFrame(tick);
-    };
-
-    rafId = requestAnimationFrame(tick);
-    return () => {
-      cancelAnimationFrame(rafId);
-      if (flowTimelineRef.current.running) {
-        flowTimelineRef.current = pauseTimeline(flowTimelineRef.current, performance.now());
-        currentBeatRef.current = flowTimelineRef.current.anchorBeat;
-        setCurrentBeat(flowTimelineRef.current.anchorBeat);
-      }
-      pianoSynth.stopAll();
-    };
+    return computeTargetMidiNotes({
+      practiceMode,
+      flowPhase,
+      steps,
+      currentStepIdx,
+      satisfiedNoteIds: satisfiedNoteIdsRef.current,
+      armedTargetStep,
+      notes: piece.notes,
+      handFilter,
+      minBeat,
+      maxBeat,
+      currentBeat,
+      judgments,
+    });
   }, [
-    isPlayingFlow,
     practiceMode,
+    flowPhase,
+    steps,
+    currentStepIdx,
+    armedTargetStep,
     piece,
     handFilter,
     activeLoopRange,
-    finishSession,
-    scheduleTimeout,
+    currentBeat,
+    judgments,
   ]);
-
-  // Listen / Auto-Play Demo Loop (shared timingEngine model)
-  useEffect(() => {
-    if (!isDemoPlaying) return;
-    const capturedVersion = sessionVersionRef.current;
-    const { minBeat, maxBeat } = getBeatRangeForLoop(
-      piece.timeSignature,
-      piece.totalBeats,
-      activeLoopRange
-    );
-
-    const startNow = performance.now();
-    demoTimelineRef.current = createTimeline(minBeat, tempoBpmRef.current, true, startNow);
-    currentBeatRef.current = minBeat;
-    setCurrentBeat(minBeat);
-    const triggered = new Set<string>();
-    const demoTimers: number[] = [];
-    let rafId = 0;
-
-    const tick = (now: number) => {
-      if (sessionVersionRef.current !== capturedVersion) return;
-      const nextBeat = getBeatAt(demoTimelineRef.current, now);
-      const msPerBeat = getMsPerBeat(demoTimelineRef.current.tempoBpm);
-      currentBeatRef.current = nextBeat;
-      setCurrentBeat(nextBeat);
-
-      for (const n of piece.notes) {
-        if (
-          isNoteInPracticeScope(n, handFilter, minBeat, maxBeat) &&
-          n.startBeat <= nextBeat &&
-          !triggered.has(n.id)
-        ) {
-          triggered.add(n.id);
-          pianoSynth.noteOn(n.midi, n.velocity || 86);
-          const tid = window.setTimeout(
-            () => pianoSynth.noteOff(n.midi),
-            Math.min(1800, n.durationBeats * msPerBeat * 0.9)
-          );
-          demoTimers.push(tid);
-        }
-      }
-
-      if (nextBeat >= maxBeat + 0.5) {
-        demoTimelineRef.current = pauseTimeline(demoTimelineRef.current, now);
-        setIsDemoPlaying(false);
-        setCurrentBeat(minBeat);
-        currentBeatRef.current = minBeat;
-        return;
-      }
-      rafId = requestAnimationFrame(tick);
-    };
-
-    rafId = requestAnimationFrame(tick);
-    return () => {
-      cancelAnimationFrame(rafId);
-      demoTimers.forEach((id) => window.clearTimeout(id));
-      demoTimelineRef.current = pauseTimeline(demoTimelineRef.current, performance.now());
-      pianoSynth.stopAll();
-    };
-  }, [isDemoPlaying, piece, handFilter, activeLoopRange]);
-
-  const targetMidiNotes = useMemo(() => {
-    const set = new Set<number>();
-    if (practiceMode === 'wait') {
-      const step = steps[currentStepIdx];
-      if (step) {
-        step.notes.forEach((n) => {
-          if (!satisfiedNoteIdsRef.current.has(n.id)) set.add(n.midi);
-        });
-      }
-    } else {
-      const { minBeat, maxBeat } = getBeatRangeForLoop(
-        piece.timeSignature,
-        piece.totalBeats,
-        activeLoopRange
-      );
-      for (const n of piece.notes) {
-        if (
-          isNoteInPracticeScope(n, handFilter, minBeat, maxBeat) &&
-          Math.abs(n.startBeat - currentBeat) < 0.35 &&
-          !judgments[n.id]
-        ) {
-          set.add(n.midi);
-        }
-      }
-    }
-    return set;
-  }, [practiceMode, steps, currentStepIdx, piece, handFilter, activeLoopRange, currentBeat, judgments]);
 
   const startMidi = (baseOctave + 1) * 12;
   const endMidi = Math.min(108, startMidi + octaveSpan * 12);
 
   // Auto-fit visible keyboard octaves so no target note is stranded off-screen
   useEffect(() => {
-    if (targetMidiNotes.size === 0) return;
-    const minTarget = Math.min(...Array.from(targetMidiNotes));
-    const maxTarget = Math.max(...Array.from(targetMidiNotes));
-    if (minTarget >= startMidi && maxTarget <= endMidi) return;
-
-    const neededSpanOctaves = Math.ceil((maxTarget - minTarget + 1) / 12);
-    const nextSpan: 2 | 3 | 4 =
-      neededSpanOctaves >= 4 ? 4 : neededSpanOctaves === 3 ? 3 : octaveSpan;
-    if (nextSpan > octaveSpan) {
-      setOctaveSpan(nextSpan);
+    const fit = fitKeyboardWindowToTargets({
+      targetMidiNotes,
+      baseOctave,
+      octaveSpan,
+    });
+    if (!fit) return;
+    if (fit.nextOctaveSpan !== octaveSpan) {
+      setOctaveSpan(fit.nextOctaveSpan);
     }
-    const targetLowOct = Math.max(1, Math.min(5, Math.floor(minTarget / 12) - 1));
-    setBaseOctave(targetLowOct);
-  }, [targetMidiNotes, startMidi, endMidi, octaveSpan]);
-
-  const handleJumpToBeat = useCallback(
-    (beat: number) => {
-      if (!canAcceptAttempt(sessionStatusRef.current)) return;
-      setIsPlayingFlow(false);
-      setIsDemoPlaying(false);
-      pianoSynth.stopAll();
-      const nowMs = typeof performance !== 'undefined' ? performance.now() : 0;
-      flowTimelineRef.current = pauseTimeline(
-        seekTimeline(flowTimelineRef.current, beat, nowMs),
-        nowMs
-      );
-      lastMetronomeTickRef.current = getMetronomeTick(beat, piece.timeSignature).tickIndex - 1;
-      currentBeatRef.current = beat;
-      setCurrentBeat(beat);
-      satisfiedNoteIdsRef.current = new Set();
-      chordPressTimeRef.current.clear();
-      const idx = steps.findIndex((s) => Math.abs(s.startBeat - beat) < 0.05);
-      if (idx !== -1) {
-        currentStepIdxRef.current = idx;
-        setCurrentStepIdx(idx);
-      }
-    },
-    [steps, piece.timeSignature]
-  );
-
-  const toggleFlowPlayback = useCallback(() => {
-    pianoSynth.unlock();
-    setIsDemoPlaying(false);
-    if (sessionStatusRef.current === 'completed' || completedSummary) {
-      resetSession();
-      setIsPlayingFlow(true);
-      return;
+    if (fit.nextBaseOctave !== baseOctave) {
+      setBaseOctave(fit.nextBaseOctave);
     }
-    setIsPlayingFlow((v) => !v);
-  }, [completedSummary, resetSession]);
+  }, [targetMidiNotes, baseOctave, octaveSpan]);
 
-  const toggleDemoPlayback = useCallback(() => {
-    pianoSynth.unlock();
-    setIsPlayingFlow(false);
-    setIsDemoPlaying((v) => !v);
-  }, []);
+
 
   const toggleMute = useCallback(() => {
     setMuted((prev) => {
@@ -1002,6 +971,14 @@ export function usePracticeSession({
     activateMeasureLoop,
     steps,
     sessionStatus,
+    flowPhase,
+    flowCountInMode,
+    setFlowCountInMode,
+    flowStartOnFirstNote,
+    setFlowStartOnFirstNote,
+    countInState,
+    armedTargetStep,
+    cancelFlowStart,
     isPlayingFlow,
     toggleFlowPlayback,
     isDemoPlaying,

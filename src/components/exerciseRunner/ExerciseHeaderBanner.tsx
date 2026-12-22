@@ -1,5 +1,5 @@
 import React from 'react';
-import { HelpCircle, RefreshCw, RotateCcw, SkipForward } from 'lucide-react';
+import { ArrowLeft, HelpCircle, RefreshCw, RotateCcw, SkipForward } from 'lucide-react';
 import { ExerciseEvaluationOutcome } from '../../learning/exercise/exerciseEvaluator';
 import { GeneratedExercise } from '../../learning/exercise/exerciseTypes';
 import { formatAvailabilityLabel } from '../../learning/exerciseDisclosures';
@@ -27,11 +27,14 @@ interface ExerciseHeaderBannerProps {
   feedbackTone: 'neutral' | 'success' | 'warn' | 'error';
   completedOutcome: ExerciseEvaluationOutcome | null;
   onNextExercise?: () => void;
+  canGoPrevious?: boolean;
+  onPreviousExercise?: () => void;
+  compactMobileLayout?: boolean;
   outcomeDimensions: DimensionEvaluationResult[];
   outcomeObservations: string[];
 }
 
-export const ExerciseHeaderBanner: React.FC<ExerciseHeaderBannerProps> = ({
+export const ExerciseHeaderBanner: React.FC<ExerciseHeaderBannerProps> = React.memo(({
   exercise,
   provenanceLabel,
   resolvedSkillTitle,
@@ -53,15 +56,53 @@ export const ExerciseHeaderBanner: React.FC<ExerciseHeaderBannerProps> = ({
   feedbackTone,
   completedOutcome,
   onNextExercise,
+  canGoPrevious = false,
+  onPreviousExercise,
+  compactMobileLayout = false,
   outcomeDimensions,
   outcomeObservations,
 }) => {
+  const detailsBody = (
+    <div className="space-y-2 text-xs">
+      <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-x-5 gap-y-1 text-slate-600 dark:text-slate-400">
+        <span>
+          <strong className="font-medium text-slate-800 dark:text-slate-200">What this checks:</strong>{' '}
+          {measuredTargets.join(' · ')}
+        </span>
+        <span>
+          <strong className="font-medium text-slate-800 dark:text-slate-200">Inputs:</strong>{' '}
+          {equivalentInputGuide}
+        </span>
+      </div>
+
+      {recommendationReason && (
+        <div className="flex flex-wrap items-start justify-between gap-3 text-slate-600 dark:text-slate-400">
+          <span className="min-w-0 flex-1">
+            <strong className="font-medium text-slate-800 dark:text-slate-200">Why this activity:</strong>{' '}
+            {showReason ? recommendationReason : 'Explanation hidden.'}
+          </span>
+          <button
+            type="button"
+            onClick={onToggleReason}
+            className="text-blue-600 dark:text-blue-400 hover:underline whitespace-nowrap shrink-0"
+          >
+            {showReason ? 'Hide reason' : 'View explanation'}
+          </button>
+        </div>
+      )}
+    </div>
+  );
+
   return (
     <>
-      <div className="rounded-2xl border border-[#E4E7EC] dark:border-[#222938] bg-white dark:bg-[#131822] p-5 space-y-4">
-        <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-4">
-          <div className="space-y-1">
-            <div className="text-xs text-slate-500 dark:text-slate-400">
+      <div
+        className={`rounded-2xl border border-[#E4E7EC] dark:border-[#222938] bg-white dark:bg-[#131822] ${
+          compactMobileLayout ? 'p-3.5 sm:p-5 space-y-2.5 sm:space-y-3.5' : 'p-4 sm:p-5 space-y-3.5'
+        }`}
+      >
+        <div className="space-y-3 min-w-0">
+          <div className="flex flex-wrap items-start justify-between gap-2.5 min-w-0">
+            <div className="min-w-0 flex-1 text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
               <span>{exercise.difficultyLabel}</span>
               <span aria-hidden="true"> · </span>
               <span>Level {exercise.difficulty}</span>
@@ -86,22 +127,35 @@ export const ExerciseHeaderBanner: React.FC<ExerciseHeaderBannerProps> = ({
                 </>
               )}
             </div>
-            <h2 className="text-xl sm:text-2xl font-display font-semibold tracking-tight text-slate-900 dark:text-slate-100">
+
+            {onEndBlock && (
+              <button
+                type="button"
+                onClick={onEndBlock}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[#E4E7EC] dark:border-[#222938] px-3 py-1.5 text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0 min-h-[36px]"
+              >
+                End Session
+              </button>
+            )}
+          </div>
+
+          <div className="space-y-1 min-w-0">
+            <h2 className="text-xl sm:text-2xl font-display font-semibold tracking-tight text-slate-900 dark:text-slate-100 text-balance max-w-3xl">
               {exercise.title}
             </h2>
-            <p className="text-sm text-slate-600 dark:text-slate-300 max-w-2xl">
+            <p className="text-sm text-slate-600 dark:text-slate-300 max-w-3xl leading-relaxed">
               {exercise.instructions}
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 min-w-0">
             {exercise.hintText &&
               !(exercise.answerPayload.kind === 'sight-reading' && exercise.answerPayload.hintsDisabled) && (
                 <button
                   type="button"
                   aria-pressed={showHint}
                   onClick={onToggleHint}
-                  className={`inline-flex items-center gap-1.5 rounded-lg border px-3.5 py-2 text-xs font-medium transition-colors whitespace-nowrap min-h-[40px] ${
+                  className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap min-h-[38px] ${
                     showHint
                       ? 'border-blue-600 bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300'
                       : 'border-[#E4E7EC] dark:border-[#222938] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800'
@@ -124,7 +178,7 @@ export const ExerciseHeaderBanner: React.FC<ExerciseHeaderBannerProps> = ({
                   type="button"
                   aria-pressed={showKeyHighlights}
                   onClick={onToggleKeyHighlights}
-                  className={`inline-flex items-center gap-1.5 rounded-lg border px-3.5 py-2 text-xs font-medium transition-colors whitespace-nowrap min-h-[40px] ${
+                  className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap min-h-[38px] ${
                     showKeyHighlights
                       ? 'border-blue-600 bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300'
                       : 'border-[#E4E7EC] dark:border-[#222938] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800'
@@ -134,10 +188,22 @@ export const ExerciseHeaderBanner: React.FC<ExerciseHeaderBannerProps> = ({
                 </button>
               )}
 
+            {onPreviousExercise && (
+              <button
+                type="button"
+                disabled={!canGoPrevious}
+                onClick={onPreviousExercise}
+                className={`${compactMobileLayout ? 'hidden lg:inline-flex' : 'inline-flex'} items-center gap-1.5 rounded-lg border border-[#E4E7EC] dark:border-[#222938] px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-40 transition-colors whitespace-nowrap min-h-[38px]`}
+              >
+                <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
+                Previous
+              </button>
+            )}
+
             <button
               type="button"
               onClick={onRepeat}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[#E4E7EC] dark:border-[#222938] px-3.5 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors whitespace-nowrap min-h-[40px]"
+              className={`${compactMobileLayout ? 'hidden lg:inline-flex' : 'inline-flex'} items-center gap-1.5 rounded-lg border border-[#E4E7EC] dark:border-[#222938] px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors whitespace-nowrap min-h-[38px]`}
             >
               <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
               Repeat
@@ -147,7 +213,7 @@ export const ExerciseHeaderBanner: React.FC<ExerciseHeaderBannerProps> = ({
               <button
                 type="button"
                 onClick={onRegenerateVariation}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-[#E4E7EC] dark:border-[#222938] px-3.5 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors whitespace-nowrap min-h-[40px]"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[#E4E7EC] dark:border-[#222938] px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors whitespace-nowrap min-h-[38px]"
               >
                 <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
                 New Pattern
@@ -158,58 +224,40 @@ export const ExerciseHeaderBanner: React.FC<ExerciseHeaderBannerProps> = ({
               <button
                 type="button"
                 onClick={onSkipExercise}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-[#E4E7EC] dark:border-[#222938] px-3.5 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors whitespace-nowrap min-h-[40px]"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[#E4E7EC] dark:border-[#222938] px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors whitespace-nowrap min-h-[38px]"
               >
                 <SkipForward className="w-3.5 h-3.5" aria-hidden="true" />
                 Skip
               </button>
             )}
+          </div>
+        </div>
 
-            {onEndBlock && (
-              <button
-                type="button"
-                onClick={onEndBlock}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-[#E4E7EC] dark:border-[#222938] px-3.5 py-2 text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors whitespace-nowrap min-h-[40px]"
-              >
-                End Session
-              </button>
+        {compactMobileLayout ? (
+          <div className="pt-2 sm:pt-3 border-t border-[#E4E7EC] dark:border-[#222938] space-y-2">
+            <details className="lg:hidden text-xs text-slate-600 dark:text-slate-400">
+              <summary className="cursor-pointer select-none font-medium text-slate-700 dark:text-slate-200 py-1">
+                Exercise details &amp; inputs
+              </summary>
+              <div className="pt-2">{detailsBody}</div>
+            </details>
+            <div className="hidden lg:block">{detailsBody}</div>
+            {showHint && exercise.hintText && (
+              <div className="text-xs text-blue-700 dark:text-blue-300">
+                <strong className="font-medium">Hint:</strong> {exercise.hintText}
+              </div>
             )}
           </div>
-        </div>
-
-        <div className="pt-3 border-t border-[#E4E7EC] dark:border-[#222938] space-y-2 text-xs">
-          <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-x-5 gap-y-1 text-slate-600 dark:text-slate-400">
-            <span>
-              <strong className="font-medium text-slate-800 dark:text-slate-200">What this checks:</strong>{' '}
-              {measuredTargets.join(' · ')}
-            </span>
-            <span>
-              <strong className="font-medium text-slate-800 dark:text-slate-200">Inputs:</strong>{' '}
-              {equivalentInputGuide}
-            </span>
+        ) : (
+          <div className="pt-3 border-t border-[#E4E7EC] dark:border-[#222938] space-y-2 text-xs">
+            {detailsBody}
+            {showHint && exercise.hintText && (
+              <div className="text-blue-700 dark:text-blue-300">
+                <strong className="font-medium">Hint:</strong> {exercise.hintText}
+              </div>
+            )}
           </div>
-
-          {recommendationReason && (
-            <div className="flex items-start justify-between gap-3 text-slate-600 dark:text-slate-400">
-              <span>
-                <strong className="font-medium text-slate-800 dark:text-slate-200">Why this activity:</strong>{' '}
-                {showReason ? recommendationReason : 'Explanation hidden.'}
-              </span>
-              <button
-                type="button"
-                onClick={onToggleReason}
-                className="text-blue-600 dark:text-blue-400 hover:underline whitespace-nowrap shrink-0"
-              >
-                {showReason ? 'Hide reason' : 'View explanation'}
-              </button>
-            </div>
-          )}
-          {showHint && exercise.hintText && (
-            <div className="text-blue-700 dark:text-blue-300">
-              <strong className="font-medium">Hint:</strong> {exercise.hintText}
-            </div>
-          )}
-        </div>
+        )}
       </div>
 
       {!delegatesToPracticeWorkspace && (
@@ -272,7 +320,7 @@ export const ExerciseHeaderBanner: React.FC<ExerciseHeaderBannerProps> = ({
                       key={dim.dimension}
                       className="rounded-lg border border-[#E4E7EC] dark:border-[#222938] bg-slate-50/70 dark:bg-[#0B0E14] px-3 py-2 text-xs space-y-0.5"
                     >
-                      <div className="flex items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
                         <span className="font-medium text-slate-800 dark:text-slate-100">
                           {dim.label}
                         </span>
@@ -298,4 +346,4 @@ export const ExerciseHeaderBanner: React.FC<ExerciseHeaderBannerProps> = ({
         )}
     </>
   );
-};
+});

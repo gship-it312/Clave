@@ -91,11 +91,11 @@ npm run cap:sync
 When hosting the production `dist/` bundle behind your web server or CDN (a Cloudflare/Netlify-compatible `_headers` file is included in `public/_headers`), configure these HTTP response headers:
 
 ```text
-Content-Security-Policy: default-src 'self'; script-src 'self' 'sha256-Mzz+NJYyhwIbQtOaaDUOiaJ4EYrO2upOn296zFVVXuU='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'
+Content-Security-Policy: default-src 'self'; script-src 'self' 'sha256-AAIwKrgM4zXNBDMr9rTu6hM2rQOqsIByvj3T3d+iD84='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'
 X-Frame-Options: DENY
 X-Content-Type-Options: nosniff
 Referrer-Policy: strict-origin-when-cross-origin
-Permissions-Policy: midi=(self), microphone=(), camera=(), geolocation=()
+Permissions-Policy: midi=(self), microphone=(self), camera=(), geolocation=()
 ```
 
 ## Credits

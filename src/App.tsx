@@ -3,6 +3,7 @@ import {
   BarChart3,
   BookOpen,
   CalendarClock,
+  Globe,
   GraduationCap,
   HelpCircle,
   Layers,
@@ -10,74 +11,29 @@ import {
   Music,
   Sun,
 } from 'lucide-react';
-import { BUILTIN_REPERTOIRE } from './data/repertoire';
-import { extractEligibleCustomRepertoireExcerpts } from './data/unrehearsedSightReadingPool';
-import { GeneratedExercise } from './learning/exercise/exerciseTypes';
-import { Piece, PracticeSessionRecord } from './types/music';
-import { pianoSynth } from './audio/pianoSynth';
-import { addActiveNote, clearActiveNotes, removeActiveNote } from './midi/activeNotesStore';
-import { midiFromKeyboardEvent } from './utils/musicTheory';
-import { useWebMidi } from './midi/useWebMidi';
-import {
-  type SustainChangeEvent,
-  getNormalizedInputTimestampMs,
-} from './midi/midiEventNormalizer';
+import { Piece } from './types/music';
+import { clearActiveNotes } from './midi/activeNotesStore';
 import './learning/exercise/generators';
-import { DAY_MS } from './learning/reviewScheduler';
-import {
-  ActiveNoteInputHandler,
-  ActiveSustainInputHandler,
-  NoteInputDispatchOptions,
-  NoteInputSource,
-  createActiveNoteInputRegistry,
-  createActiveSustainInputRegistry,
-} from './learning/activeNoteInput';
-import { ExerciseAttemptSummary, PersistedLearningState } from './learning/skillTracker';
-import { PersistedLessonProgressMap } from './learning/curriculumTypes';
-import {
-  CreativePortfolioArtifact,
-  type ImportBackupMode,
-  MANAGED_STORAGE_KEYS,
-  RepertoireExposureRecord,
-  clearAllSessions,
-  deleteCreativePortfolioArtifact,
-  deleteCustomPiece,
-  hasDismissedOnboarding,
-  importProgressJson,
-  loadActivePieceId,
-  loadCompletedLessons,
-  loadCreativePortfolio,
-  loadCustomPieces,
-  loadLearningState,
-  loadLessonProgress,
-  loadPreferences,
-  loadRepertoireExposure,
-  loadSessions,
-  markLessonCompleted,
-  markOnboardingDismissed,
-  recordLearningAttempt,
-  recordLessonActivityCompletion,
-  recordLessonDrillAccuracy,
-  recordLessonKnowledgeCheck,
-  recordRepertoireExposure,
-  resetLearningProgress,
-  saveActivePieceId,
-  saveCreativePortfolioArtifact,
-  saveCustomPiece,
-  saveLearningState,
-  saveLessonReflection,
-  saveSession,
-  saveThemePreference,
-} from './storage/progressStore';
-import { requestPersistentStorage } from './storage/persistence';
+import { resolveBootNavigationFlags } from './storage/appStateHelpers';
+import { hasDismissedOnboarding, markOnboardingDismissed } from './storage/progressStore';
+import { useAppInputRouting } from './hooks/useAppInputRouting';
+import { useAppPersistence } from './hooks/useAppPersistence';
 import { AdaptivePracticeView } from './components/AdaptivePracticeView';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import type { PracticeLoopRequest } from './hooks/usePracticeSession';
 import { HelpGuidePanel } from './components/HelpGuidePanel';
+import { DisplaySettingsPopover } from './components/DisplaySettingsPopover';
+import { NocturneSidebar } from './components/NocturneSidebar';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { OnboardingFlow } from './components/OnboardingFlow';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { StorageStatusBanner } from './components/StorageStatusBanner';
+import { getCatalog, getLocaleDirection } from './i18n';
+import {
+  loadUiAccessibilityPrefs,
+  saveUiAccessibilityPrefs,
+  type UiAccessibilityPreferences,
+} from './storage/uiPreferencesStore';
 import {
   type AppNavView,
   type AppOnboardingMode,
@@ -132,614 +88,140 @@ const VIEW_LABELS: Readonly<Record<AppView, string>> = {
 
 const FIRST_LESSON_ID = 'lesson-middle-c';
 
-export default function App() {
-  const [sessions, setSessions] = useState<PracticeSessionRecord[]>(() => loadSessions());
-  const [completedLessons, setCompletedLessons] = useState<string[]>(() => loadCompletedLessons());
-  const hasStorageApi = typeof globalThis !== 'undefined' && 'localStorage' in globalThis;
-  const isZeroProgressAtBoot =
-    hasStorageApi && completedLessons.length === 0 && sessions.length === 0;
+const VIEW_FALLBACK = (
+  <div
+    role="status"
+    aria-live="polite"
+    className="rounded-2xl border border-[#E4E7EC] dark:border-[#222938] bg-white dark:bg-[#131822] p-8 text-center text-sm text-slate-500 dark:text-slate-400"
+  >
+    Loading…
+  </div>
+);
 
-  const [view, setView] = useState<AppView>(() => (isZeroProgressAtBoot ? 'lessons' : 'practice'));
+export default function App() {
+  const {
+    sessions,
+    completedLessons,
+    customPieces,
+    allPieces,
+    activePiece,
+    lessonProgress,
+    creativePortfolio,
+    repertoireExposure,
+    learningState,
+    learningStateRef,
+    rehearsedPieceIds,
+    theme,
+    toggleTheme,
+    selectActivePieceId,
+    handleSessionComplete,
+    handleAddCustomPiece,
+    handleDeleteCustomPiece,
+    handleImportBackup,
+    handleCompleteLesson,
+    handleKnowledgeCheckPassed,
+    handleActivityCompleted,
+    handleSaveLessonReflection,
+    handleLessonDrillAccuracy,
+    handleSaveCreativeArtifact,
+    handleDeleteCreativeArtifact,
+    handleExcerptExposed,
+    handleLearningAttempt,
+    handlePostponeReview,
+    handleUpdateLearningPrefs,
+    handleResetLearningProgress,
+    handleClearHistory,
+  } = useAppPersistence({
+    onDismissOnboarding: () => setOnboardingMode('none'),
+  });
+
+  const hasStorageApi = typeof globalThis !== 'undefined' && 'localStorage' in globalThis;
+  const bootFlags = resolveBootNavigationFlags({
+    hasStorageApi,
+    completedLessonsCount: completedLessons.length,
+    sessionsCount: sessions.length,
+    onboardingDismissed: hasDismissedOnboarding(),
+    firstLessonId: FIRST_LESSON_ID,
+  });
+  const { isZeroProgressAtBoot } = bootFlags;
+
+  const [view, setView] = useState<AppView>(() => bootFlags.initialView);
   const [viewStack, setViewStack] = useState<AppView[]>([]);
   const [practiceModeTab, setPracticeModeTab] = useState<'adaptive' | 'repertoire'>('adaptive');
   const [preferredSkillId, setPreferredSkillId] = useState<string | null>(null);
   const [practiceLoopRequest, setPracticeLoopRequest] = useState<PracticeLoopRequest | null>(null);
-  const [initialLessonId, setInitialLessonId] = useState<string | null>(() =>
-    isZeroProgressAtBoot ? FIRST_LESSON_ID : null
-  );
-  const [openLessonId, setOpenLessonId] = useState<string | null>(() =>
-    isZeroProgressAtBoot ? FIRST_LESSON_ID : null
-  );
+  const [initialLessonId, setInitialLessonId] = useState<string | null>(() => bootFlags.initialLessonId);
+  const [openLessonId, setOpenLessonId] = useState<string | null>(() => bootFlags.initialOpenLessonId);
   const [closeLessonSignal, setCloseLessonSignal] = useState<number>(0);
-  const [onboardingMode, setOnboardingMode] = useState<AppOnboardingMode>(() =>
-    isZeroProgressAtBoot && !hasDismissedOnboarding() ? 'first-run' : 'none'
+  const [onboardingMode, setOnboardingMode] = useState<AppOnboardingMode>(
+    () => bootFlags.initialOnboardingMode
   );
   const [helpOpen, setHelpOpen] = useState<boolean>(false);
-  const [theme, setTheme] = useState<'light' | 'dark'>(() => {
+  const [displaySettingsOpen, setDisplaySettingsOpen] = useState<boolean>(false);
+  const [uiPrefs, setUiPrefs] = useState<UiAccessibilityPreferences>(() => loadUiAccessibilityPrefs());
+  const [mobileContinuousDockActive, setMobileContinuousDockActive] = useState<boolean>(false);
+
+  const catalog = getCatalog(uiPrefs.locale);
+
+  useEffect(() => {
+    saveUiAccessibilityPrefs(uiPrefs);
     if (typeof document !== 'undefined') {
-      return document.documentElement.classList.contains('dark') ? 'dark' : 'light';
+      const root = document.documentElement;
+      root.lang = uiPrefs.locale;
+      root.dir = getLocaleDirection(uiPrefs.locale);
+      root.dataset.highContrast = uiPrefs.highContrast ? 'true' : 'false';
+      root.dataset.nonColorSymbols = uiPrefs.nonColorSymbols ? 'true' : 'false';
+      root.dataset.uiStyle = uiPrefs.uiStyle === 'classic' ? 'classic' : 'nocturne';
+      root.style.fontSize = `${uiPrefs.textScalePercent}%`;
     }
-    return 'light';
-  });
+  }, [uiPrefs]);
 
-  const [customPieces, setCustomPieces] = useState<Piece[]>(() => loadCustomPieces());
-  const allPieces = useMemo(() => [...customPieces, ...BUILTIN_REPERTOIRE], [customPieces]);
-
-  const [activePieceId, setActivePieceId] = useState<string>(() => {
-    const saved = loadActivePieceId();
-    return saved || BUILTIN_REPERTOIRE[0].id;
-  });
-
-  const activePiece = useMemo(
-    () => allPieces.find((p) => p.id === activePieceId) || BUILTIN_REPERTOIRE[0],
-    [allPieces, activePieceId]
-  );
-
-  const [lessonProgress, setLessonProgress] = useState<PersistedLessonProgressMap>(() =>
-    loadLessonProgress()
-  );
-  const [creativePortfolio, setCreativePortfolio] = useState<CreativePortfolioArtifact[]>(() =>
-    loadCreativePortfolio()
-  );
-  const [repertoireExposure, setRepertoireExposure] = useState<RepertoireExposureRecord[]>(() =>
-    loadRepertoireExposure()
-  );
-  const [learningState, setLearningState] = useState<PersistedLearningState>(() => loadLearningState());
-  const learningStateRef = useRef<PersistedLearningState>(learningState);
-  learningStateRef.current = learningState;
-
-  const rehearsedPieceIds = useMemo(() => {
-    const ids = new Set<string>();
-    for (const s of sessions) {
-      if (s.pieceId) ids.add(s.pieceId);
-    }
-    for (const r of repertoireExposure) {
-      if (r.status === 'rehearsed') {
-        ids.add(r.stimulusId);
-        if (r.sourcePieceId) ids.add(r.sourcePieceId);
-      }
-    }
-    return Array.from(ids);
-  }, [sessions, repertoireExposure]);
-
-  const [sustainActive, setSustainActive] = useState<boolean>(false);
-  const [sustainThreshold, setSustainThreshold] = useState<number>(64);
-  const [sustainConsumerActive, setSustainConsumerActive] = useState<boolean>(false);
-  const [sustainDeliveryStats, setSustainDeliveryStats] = useState<{
-    deliveredCount: number;
-    lastDeliveredAtMs: number | null;
-    lastDeliveredSource: string | null;
-  }>({
-    deliveredCount: 0,
-    lastDeliveredAtMs: null,
-    lastDeliveredSource: null,
+  const {
+    midi,
+    sustainActive,
+    sustainConsumerActive,
+    sustainDeliveryStats,
+    registerPracticeCommandHandler,
+    registerPracticeNoteHandler,
+    registerActiveNoteInput,
+    registerSustainConsumer,
+    handleNoteOn,
+    handleNoteOff,
+    handleSustainChange,
+    handleChangeSustainThreshold,
+  } = useAppInputRouting({
+    view,
+    practiceModeTab,
+    helpOpen,
+    onboardingMode,
+    learningStateRef,
   });
 
   const mainRef = useRef<HTMLElement | null>(null);
   const isInitialViewRenderRef = useRef(true);
-  const persistenceRequestedRef = useRef(false);
-
-  const ensurePersistentStorageOnce = useCallback(() => {
-    if (persistenceRequestedRef.current) return;
-    persistenceRequestedRef.current = true;
-    void requestPersistentStorage();
-  }, []);
-
-  const noteInputRegistryRef = useRef(createActiveNoteInputRegistry());
-  const sustainInputRegistryRef = useRef(createActiveSustainInputRegistry());
-  const registerPracticeNoteHandler = useCallback(
-    (fn: ActiveNoteInputHandler) => {
-      noteInputRegistryRef.current.registerPracticeFallback(fn);
-    },
-    []
-  );
-  const registerActiveNoteInput = useCallback(
-    (handler: ActiveNoteInputHandler) => noteInputRegistryRef.current.registerActiveInput(handler),
-    []
-  );
-  const registerSustainConsumer = useCallback(
-    (handler: ActiveSustainInputHandler) => sustainInputRegistryRef.current.registerSustainConsumer(handler),
-    []
-  );
-
-  useEffect(() => {
-    return sustainInputRegistryRef.current.subscribeConsumerChange((active) => {
-      setSustainConsumerActive(active);
-    });
-  }, []);
-
-  useEffect(() => {
-    document.documentElement.classList.toggle('dark', theme === 'dark');
-  }, [theme]);
 
   useEffect(() => {
     if (isInitialViewRenderRef.current) {
       isInitialViewRenderRef.current = false;
       if (onboardingMode !== 'none') {
-        document.title = 'Welcome — Clave';
+        document.title = 'Getting Started — Clave';
       } else {
         document.title = `${VIEW_LABELS[view]} — Clave`;
       }
       return;
     }
     document.title =
-      onboardingMode !== 'none' ? 'Welcome — Clave' : `${VIEW_LABELS[view]} — Clave`;
+      onboardingMode !== 'none' ? 'Getting Started — Clave' : `${VIEW_LABELS[view]} — Clave`;
     mainRef.current?.focus();
     clearActiveNotes();
   }, [view, onboardingMode]);
 
-  // Note: last-write-wins still applies when two tabs write within the same tick;
-  // a complete fix requires an IndexedDB layer with transactions (out of scope for Phase 12).
-  useEffect(() => {
-    let timerId: number | null = null;
-    const managedKeySet = new Set<string>(MANAGED_STORAGE_KEYS);
-
-    const syncFromStorage = () => {
-      setSessions(loadSessions());
-      setCustomPieces(loadCustomPieces());
-      setCompletedLessons(loadCompletedLessons());
-      setLessonProgress(loadLessonProgress());
-      setCreativePortfolio(loadCreativePortfolio());
-      setRepertoireExposure(loadRepertoireExposure());
-      const nextLearning = loadLearningState();
-      learningStateRef.current = nextLearning;
-      setLearningState(nextLearning);
-      const prefs = loadPreferences();
-      if (prefs.theme) {
-        setTheme(prefs.theme);
-      }
-      if (prefs.activePieceId) {
-        setActivePieceId(prefs.activePieceId);
-      }
-    };
-
-    const onStorage = (event: StorageEvent) => {
-      if (event.key !== null && !managedKeySet.has(event.key)) {
-        return;
-      }
-      if (timerId !== null) {
-        window.clearTimeout(timerId);
-      }
-      timerId = window.setTimeout(() => {
-        timerId = null;
-        syncFromStorage();
-      }, 150);
-    };
-
-    window.addEventListener('storage', onStorage);
-    return () => {
-      window.removeEventListener('storage', onStorage);
-      if (timerId !== null) {
-        window.clearTimeout(timerId);
-      }
-    };
-  }, []);
-
-  const toggleTheme = useCallback(() => {
-    const next = theme === 'dark' ? 'light' : 'dark';
-    setTheme(next);
-    saveThemePreference(next);
-  }, [theme]);
-
-  const handleNoteOn = useCallback(
-    (
-      midi: number,
-      velocity = 90,
-      source: NoteInputSource = 'midi',
-      options?: NoteInputDispatchOptions
-    ) => {
-      pianoSynth.noteOn(midi, velocity);
-      addActiveNote(midi);
-      if (options?.dispatchToActiveConsumer !== false) {
-        noteInputRegistryRef.current.dispatch(midi, velocity, source, options?.eventTimeMs);
-      }
-    },
-    []
-  );
-
-  const handleNoteOff = useCallback((midi: number) => {
-    pianoSynth.noteOff(midi);
-    removeActiveNote(midi);
-  }, []);
-
-  useEffect(() => {
-    return () => {
-      clearActiveNotes();
-    };
-  }, []);
-
-  const handleSustainChange = useCallback(
-    (active: boolean, event?: SustainChangeEvent) => {
-      setSustainActive(active);
-      pianoSynth.setSustain(active);
-      const normalizedEvent: SustainChangeEvent = event ?? {
-        eventType: 'sustain-change',
-        active,
-        state: active ? 'down' : 'up',
-        value: active ? 127 : 0,
-        threshold: sustainThreshold,
-        channel: 0,
-        deviceId: 'ui-button',
-        timestampMs: getNormalizedInputTimestampMs(),
-        source: 'ui-button',
-      };
-      const delivered = sustainInputRegistryRef.current.dispatch(normalizedEvent);
-      if (delivered) {
-        setSustainDeliveryStats((prev) => ({
-          deliveredCount: prev.deliveredCount + 1,
-          lastDeliveredAtMs: normalizedEvent.timestampMs,
-          lastDeliveredSource: normalizedEvent.source,
-        }));
-      }
-    },
-    [sustainThreshold]
-  );
-
-  const midi = useWebMidi({
-    onNoteOn: (m, v, eventTimeMs) => handleNoteOn(m, v, 'midi', { eventTimeMs }),
-    onNoteOff: handleNoteOff,
-    onSustainChange: handleSustainChange,
-    sustainThreshold,
-  });
-
-  const handleChangeSustainThreshold = useCallback(
-    (nextThreshold: number) => {
-      setSustainThreshold(nextThreshold);
-      midi.setSustainThreshold(nextThreshold);
-    },
-    [midi]
-  );
-
-  // Layout-independent QWERTY desktop keyboard listener (active when not typing or actuating interactive controls)
-  useEffect(() => {
-    const activeCodeToMidi = new Map<string, number>();
-    let spaceHeld = false;
-
-    const buildSpaceSustainEvent = (active: boolean, timeStamp?: number): SustainChangeEvent => ({
-      eventType: 'sustain-change',
-      active,
-      state: active ? 'down' : 'up',
-      value: active ? 127 : 0,
-      threshold: sustainThreshold,
-      channel: 0,
-      deviceId: 'qwerty-space',
-      timestampMs: getNormalizedInputTimestampMs(timeStamp),
-      source: 'keyboard-space',
-    });
-
-    const onKeyDown = (e: KeyboardEvent) => {
-      const target = e.target as HTMLElement | null;
-      if (
-        target &&
-        (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable)
-      ) {
-        return;
-      }
-      if (e.metaKey || e.ctrlKey || e.altKey) return;
-
-      if (
-        e.code === 'Space' &&
-        (view === 'lessons' ||
-          (view === 'practice' && practiceModeTab === 'repertoire') ||
-          sustainInputRegistryRef.current.hasActiveConsumer())
-      ) {
-        if (
-          target &&
-          typeof target.closest === 'function' &&
-          target.closest('button, a, [role=button], summary, [role=tab]')
-        ) {
-          return;
-        }
-        e.preventDefault();
-        if (!spaceHeld) {
-          spaceHeld = true;
-          handleSustainChange(true, buildSpaceSustainEvent(true, e.timeStamp));
-        }
-        return;
-      }
-
-      const mappedMidi = midiFromKeyboardEvent(e);
-      if (mappedMidi !== undefined && !e.repeat && !activeCodeToMidi.has(e.code)) {
-        activeCodeToMidi.set(e.code, mappedMidi);
-        handleNoteOn(mappedMidi, 88, 'qwerty', { eventTimeMs: e.timeStamp });
-      }
-    };
-
-    const onKeyUp = (e: KeyboardEvent) => {
-      if (e.code === 'Space') {
-        if (spaceHeld) {
-          spaceHeld = false;
-          handleSustainChange(false, buildSpaceSustainEvent(false, e.timeStamp));
-        }
-        return;
-      }
-      const mappedMidi = activeCodeToMidi.get(e.code);
-      if (mappedMidi !== undefined) {
-        activeCodeToMidi.delete(e.code);
-        handleNoteOff(mappedMidi);
-      }
-    };
-
-    const releaseAllQwerty = () => {
-      if (spaceHeld) {
-        spaceHeld = false;
-        handleSustainChange(false, buildSpaceSustainEvent(false));
-      }
-      for (const mappedMidi of activeCodeToMidi.values()) {
-        handleNoteOff(mappedMidi);
-      }
-      activeCodeToMidi.clear();
-    };
-
-    const onVisibilityChange = () => {
-      if (document.hidden) {
-        releaseAllQwerty();
-      }
-    };
-
-    window.addEventListener('keydown', onKeyDown);
-    window.addEventListener('keyup', onKeyUp);
-    window.addEventListener('blur', releaseAllQwerty);
-    document.addEventListener('visibilitychange', onVisibilityChange);
-    return () => {
-      window.removeEventListener('keydown', onKeyDown);
-      window.removeEventListener('keyup', onKeyUp);
-      window.removeEventListener('blur', releaseAllQwerty);
-      document.removeEventListener('visibilitychange', onVisibilityChange);
-    };
-  }, [view, practiceModeTab, handleNoteOn, handleNoteOff, handleSustainChange, sustainThreshold]);
-
-  // Preload piano sample bytes immediately and unlock AudioContext on earliest user gesture
-  useEffect(() => {
-    pianoSynth.preloadSampleBytes();
-    const warmUp = () => {
-      pianoSynth.unlock();
-    };
-    window.addEventListener('pointerdown', warmUp, { once: true, capture: true, passive: true });
-    window.addEventListener('keydown', warmUp, { once: true, capture: true, passive: true });
-    return () => {
-      window.removeEventListener('pointerdown', warmUp, { capture: true });
-      window.removeEventListener('keydown', warmUp, { capture: true });
-    };
-  }, []);
-
   const handleSelectPiece = (piece: Piece) => {
     setPracticeLoopRequest(null);
-    setActivePieceId(piece.id);
-    saveActivePieceId(piece.id);
+    selectActivePieceId(piece.id);
     setPracticeModeTab('repertoire');
     setView('practice');
   };
-
-  const handleSessionComplete = useCallback(
-    (record: PracticeSessionRecord) => {
-      const updated = saveSession(record);
-      setSessions(updated);
-      if (record.pieceId) {
-        const customMatch = customPieces.find((p) => p.id === record.pieceId);
-        if (customMatch) {
-          const extracted = extractEligibleCustomRepertoireExcerpts([customMatch])[0];
-          const nextExp = recordRepertoireExposure({
-            stimulusId: extracted ? extracted.stimulusId : record.pieceId,
-            excerptFingerprint: extracted?.meta.excerptFingerprint,
-            sourcePieceId: customMatch.id,
-            sourceCategory: 'userImport',
-            status: 'rehearsed',
-            lastAccuracy: record.accuracyPct / 100,
-          });
-          setRepertoireExposure(nextExp);
-        } else {
-          const nextExp = recordRepertoireExposure({
-            stimulusId: record.pieceId,
-            sourcePieceId: record.pieceId,
-            sourceCategory:
-              record.pieceId.startsWith('sr-pd-') || record.pieceId.startsWith('sr-clave-')
-                ? 'curatedRepertoire'
-                : 'builtinRepertoire',
-            status: 'rehearsed',
-            lastAccuracy: record.accuracyPct / 100,
-          });
-          setRepertoireExposure(nextExp);
-        }
-      }
-      ensurePersistentStorageOnce();
-    },
-    [customPieces, ensurePersistentStorageOnce]
-  );
-
-  const handleAddCustomPiece = (piece: Piece) => {
-    const updated = saveCustomPiece(piece);
-    setCustomPieces(updated);
-  };
-
-  const handleDeleteCustomPiece = (pieceId: string) => {
-    const updated = deleteCustomPiece(pieceId);
-    setCustomPieces(updated);
-    if (activePieceId === pieceId && !updated.some((p) => p.id === pieceId)) {
-      setActivePieceId(BUILTIN_REPERTOIRE[0].id);
-    }
-  };
-
-  const handleImportBackup = (jsonText: string, mode: ImportBackupMode = 'merge') => {
-    const {
-      sessions: mergedSessions,
-      customPieces: mergedPieces,
-      completedLessons: mergedLessons,
-      preferences,
-      learningState: mergedLearning,
-      lessonProgress: mergedLessonProgress,
-      creativePortfolio: mergedPortfolio,
-      repertoireExposure: mergedExposure,
-      onboardingDismissed,
-    } = importProgressJson(jsonText, { mode });
-    setSessions(mergedSessions);
-    setCustomPieces(mergedPieces);
-    setCompletedLessons(mergedLessons);
-    setLessonProgress(mergedLessonProgress);
-    setCreativePortfolio(mergedPortfolio);
-    setRepertoireExposure(mergedExposure);
-    learningStateRef.current = mergedLearning;
-    setLearningState(mergedLearning);
-    if (preferences.theme) {
-      setTheme(preferences.theme);
-    } else if (mode === 'replace') {
-      const prefersDark =
-        typeof window !== 'undefined' &&
-        typeof window.matchMedia === 'function' &&
-        window.matchMedia('(prefers-color-scheme: dark)').matches;
-      setTheme(prefersDark ? 'dark' : 'light');
-    }
-    if (
-      preferences.activePieceId &&
-      [...mergedPieces, ...BUILTIN_REPERTOIRE].some((p) => p.id === preferences.activePieceId)
-    ) {
-      setActivePieceId(preferences.activePieceId);
-    } else if (mode === 'replace') {
-      setActivePieceId(BUILTIN_REPERTOIRE[0].id);
-    }
-    if (onboardingDismissed) {
-      setOnboardingMode('none');
-    }
-  };
-
-  const handleCompleteLesson = useCallback(
-    (lessonId: string) => {
-      const updated = markLessonCompleted(lessonId);
-      setCompletedLessons(updated);
-      const reloadedLearning = loadLearningState();
-      learningStateRef.current = reloadedLearning;
-      setLearningState(reloadedLearning);
-      ensurePersistentStorageOnce();
-    },
-    [ensurePersistentStorageOnce]
-  );
-
-  const handleKnowledgeCheckPassed = useCallback((lessonId: string, checkId: string) => {
-    setLessonProgress(recordLessonKnowledgeCheck(lessonId, checkId));
-  }, []);
-
-  const handleActivityCompleted = useCallback(
-    (lessonId: string, activityId: string, isCreative?: boolean) => {
-      setLessonProgress(recordLessonActivityCompletion(lessonId, activityId, { isCreative }));
-    },
-    []
-  );
-
-  const handleSaveLessonReflection = useCallback(
-    (lessonId: string, sectionId: string, text: string) => {
-      setLessonProgress(saveLessonReflection(lessonId, sectionId, text));
-    },
-    []
-  );
-
-  const handleLessonDrillAccuracy = useCallback((lessonId: string, accuracyPct: number) => {
-    setLessonProgress(recordLessonDrillAccuracy(lessonId, accuracyPct));
-  }, []);
-
-  const handleSaveCreativeArtifact = useCallback(
-    (artifact: Omit<CreativePortfolioArtifact, 'createdAt' | 'updatedAt'>) => {
-      setCreativePortfolio(saveCreativePortfolioArtifact(artifact));
-      ensurePersistentStorageOnce();
-    },
-    [ensurePersistentStorageOnce]
-  );
-
-  const handleDeleteCreativeArtifact = useCallback((id: string) => {
-    setCreativePortfolio(deleteCreativePortfolioArtifact(id));
-  }, []);
-
-  const handleExcerptExposed = useCallback(
-    (exercise: GeneratedExercise) => {
-      if (exercise.answerPayload.kind !== 'sight-reading') return;
-      const payload = exercise.answerPayload;
-      if (!payload.stimulusId || payload.stimulusSourceCategory !== 'unfamiliar-repertoire') return;
-      const isUser = payload.repertoireSourceMeta?.rightsStatus === 'user-supplied';
-      const nextExp = recordRepertoireExposure({
-        stimulusId: payload.stimulusId,
-        excerptFingerprint: payload.repertoireSourceMeta?.excerptFingerprint,
-        sourceCategory: isUser ? 'userImport' : 'curatedRepertoire',
-        status: 'seen',
-        attemptIncrement: 0,
-      });
-      setRepertoireExposure(nextExp);
-    },
-    []
-  );
-
-  const handleLearningAttempt = useCallback(
-    (summary: ExerciseAttemptSummary) => {
-      const updated = recordLearningAttempt(summary);
-      learningStateRef.current = updated;
-      setLearningState(updated);
-      if (
-        summary.stimulusId &&
-        (summary.sourceCategory === 'curatedRepertoire' ||
-          summary.sourceCategory === 'userImport' ||
-          summary.stimulusSourceCategory === 'unfamiliar-repertoire')
-      ) {
-        const nextExp = recordRepertoireExposure({
-          stimulusId: summary.stimulusId,
-          excerptFingerprint: summary.fingerprint,
-          sourceCategory:
-            summary.sourceCategory === 'userImport' ? 'userImport' : 'curatedRepertoire',
-          status: summary.isFirstAttempt === false ? 'rehearsed' : 'seen',
-          attemptIncrement: 1,
-          lastAccuracy: summary.accuracy,
-          hintsUsed: summary.usedHint,
-        });
-        setRepertoireExposure(nextExp);
-      }
-      ensurePersistentStorageOnce();
-    },
-    [ensurePersistentStorageOnce]
-  );
-
-  const handlePostponeReview = useCallback((skillId: string, days = 1) => {
-    const prev = learningStateRef.current;
-    const existing = prev.reviewStates[skillId];
-    if (!existing) return;
-    const next: PersistedLearningState = {
-      ...prev,
-      reviewStates: {
-        ...prev.reviewStates,
-        [skillId]: {
-          ...existing,
-          dueAt: Date.now() + days * DAY_MS,
-        },
-      },
-    };
-    learningStateRef.current = next;
-    setLearningState(next);
-    saveLearningState(next);
-  }, []);
-
-  const handleUpdateLearningPrefs = useCallback(
-    (prefs: {
-      dailyGoalMinutes?: number;
-      hintsEnabledByDefault?: boolean;
-      showInstructionalKeyHighlights?: boolean;
-    }) => {
-      const prev = learningStateRef.current;
-      const next: PersistedLearningState = {
-        ...prev,
-        preferences: {
-          ...prev.preferences,
-          ...prefs,
-        },
-      };
-      learningStateRef.current = next;
-      setLearningState(next);
-      saveLearningState(next);
-    },
-    []
-  );
-
-  const handleResetLearningProgress = useCallback(() => {
-    resetLearningProgress();
-    const reloaded = loadLearningState();
-    learningStateRef.current = reloaded;
-    setLearningState(reloaded);
-  }, []);
 
   const viewRef = useRef<AppView>(view);
   viewRef.current = view;
@@ -887,19 +369,17 @@ export default function App() {
       const found = allPieces.find((p) => p.id === pieceId);
       if (found) {
         setPracticeLoopRequest(null);
-        setActivePieceId(found.id);
-        saveActivePieceId(found.id);
+        selectActivePieceId(found.id);
         setPracticeModeTab('repertoire');
         navigateToView('practice');
       }
     },
-    [allPieces, navigateToView]
+    [allPieces, selectActivePieceId, navigateToView]
   );
 
   const handlePracticePassage = useCallback(
     (piece: Piece, startMeasure: number, endMeasure: number) => {
-      setActivePieceId(piece.id);
-      saveActivePieceId(piece.id);
+      selectActivePieceId(piece.id);
       setPracticeLoopRequest({
         pieceId: piece.id,
         startMeasure,
@@ -909,26 +389,30 @@ export default function App() {
       setPracticeModeTab('repertoire');
       navigateToView('practice');
     },
-    [navigateToView]
+    [selectActivePieceId, navigateToView]
   );
 
-  const handleClearHistory = () => {
-    const ok = clearAllSessions();
-    setSessions(ok ? [] : loadSessions());
-  };
-
-  const navItems: Array<{ id: AppView; label: string }> = [
-    { id: 'practice', label: 'Practice' },
-    { id: 'lessons', label: 'Academy' },
-    { id: 'review', label: 'Review' },
-    { id: 'skills', label: 'Skills' },
-    { id: 'library', label: 'Library' },
-  ];
+  const navItems = useMemo<Array<{ id: AppView; label: string }>>(
+    () => [
+      { id: 'practice', label: catalog.nav.practice },
+      { id: 'lessons', label: catalog.nav.lessons },
+      { id: 'review', label: catalog.nav.review },
+      { id: 'skills', label: catalog.nav.skills },
+      { id: 'library', label: catalog.nav.library },
+    ],
+    [
+      catalog.nav.practice,
+      catalog.nav.lessons,
+      catalog.nav.review,
+      catalog.nav.skills,
+      catalog.nav.library,
+    ]
+  );
 
   const midiCtaLabel =
     midi.status === 'connected'
       ? `MIDI (${midi.devices.length})`
-      : 'Connect MIDI';
+      : catalog.nav.midiConnect;
 
   const handleOnboardingStartLesson1 = useCallback(() => {
     markOnboardingDismissed();
@@ -950,158 +434,317 @@ export default function App() {
     }
   }, [onboardingMode, isZeroProgressAtBoot, navigateToView]);
 
-  const viewFallback = (
-    <div
-      role="status"
-      aria-live="polite"
-      className="rounded-2xl border border-[#E4E7EC] dark:border-[#222938] bg-white dark:bg-[#131822] p-8 text-center text-sm text-slate-500 dark:text-slate-400"
-    >
-      Loading…
-    </div>
+  const handleOnboardingChooseOwnStart = useCallback(() => {
+    markOnboardingDismissed();
+    setOnboardingMode('none');
+    setHelpOpen(false);
+    setInitialLessonId(null);
+    setOpenLessonId(null);
+    navigateToView('lessons');
+  }, [navigateToView]);
+
+  const handleOnboardingPreviewNote = useCallback(
+    (midiNote: number) => {
+      handleNoteOn(midiNote, 88, 'mouse');
+      window.setTimeout(() => handleNoteOff(midiNote, 'mouse'), 320);
+    },
+    [handleNoteOn, handleNoteOff]
   );
+
+  const handleMidiCtaClick = useCallback(() => {
+    if (midi.status !== 'connected') {
+      void midi.connectMidi();
+    }
+    navigateToView('midi');
+  }, [midi, navigateToView]);
+
+  const handleOpenDisplaySettings = useCallback(() => {
+    setDisplaySettingsOpen(true);
+  }, []);
+
+  const handleCloseDisplaySettings = useCallback(() => {
+    setDisplaySettingsOpen(false);
+  }, []);
+
+  const handleToggleHelp = useCallback(() => {
+    setHelpOpen((prev) => !prev);
+  }, []);
+
+  const handleCloseHelp = useCallback(() => {
+    setHelpOpen(false);
+  }, []);
+
+  const handleReopenOnboarding = useCallback(() => {
+    setOnboardingMode('reopened');
+  }, []);
+
+  const handleOpenMetrics = useCallback(() => {
+    navigateToView('metrics');
+  }, [navigateToView]);
 
   if (onboardingMode !== 'none') {
     return (
       <OnboardingFlow
         onStartLesson1={handleOnboardingStartLesson1}
         onSkip={handleOnboardingSkip}
-        skipLabel={onboardingMode === 'reopened' ? 'Close' : 'Skip intro'}
+        onChooseOwnStart={handleOnboardingChooseOwnStart}
+        onPreviewNote={handleOnboardingPreviewNote}
+        skipLabel={onboardingMode === 'reopened' ? catalog.display.close : undefined}
+        locale={uiPrefs.locale}
       />
     );
   }
 
+  const isNocturne = uiPrefs.uiStyle !== 'classic';
+
   return (
-    <div className="min-h-screen flex flex-col bg-[#F8F9FA] text-[#111827] dark:bg-[#0B0E14] dark:text-[#F3F4F6] transition-colors">
+    <div
+      className={
+        isNocturne
+          ? 'min-h-screen flex flex-col md:flex-row nocturne-shell'
+          : 'min-h-screen flex flex-col bg-[#F8F9FA] text-[#111827] dark:bg-[#0B0E14] dark:text-[#F3F4F6]'
+      }
+    >
       <a
         href="#main-content"
         className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-lg focus:bg-white dark:focus:bg-[#131822] focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:text-slate-900 dark:focus:text-slate-100 focus:shadow-md focus:ring-2 focus:ring-blue-500"
       >
-        Skip to content
+        {catalog.nav.skipToContent}
       </a>
 
-      {/* Top Bar: Strict 3-Zone Contract on Desktop, Compact App Bar on Mobile */}
-      <header className="sticky top-0 z-30 h-14 border-b border-[#E4E7EC] dark:border-[#222938] bg-white/90 dark:bg-[#0B0E14]/90 backdrop-blur-md">
-        <div className="mx-auto max-w-7xl h-full px-4 sm:px-6 flex items-center justify-between gap-8">
-          {/* Zone 1: Single-line Brand Wordmark */}
-          <button
-            type="button"
-            onClick={() => navigateToView('practice')}
-            className="text-lg font-display font-bold tracking-tight text-slate-900 dark:text-slate-100 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 rounded"
-          >
-            Clave
-          </button>
+      {isNocturne && (
+        <NocturneSidebar
+          activeView={view}
+          catalog={catalog}
+          midiConnected={midi.status === 'connected'}
+          midiDeviceName={midi.devices[0]?.name ?? null}
+          midiCtaLabel={midiCtaLabel}
+          theme={theme}
+          displaySettingsOpen={displaySettingsOpen}
+          helpOpen={helpOpen}
+          onNavigate={navigateToView}
+          onConnectMidiClick={handleMidiCtaClick}
+          onOpenDisplaySettings={handleOpenDisplaySettings}
+          onToggleHelp={handleToggleHelp}
+          onToggleTheme={toggleTheme}
+        />
+      )}
 
-          {/* Zone 2: Clean Single-Line Navigation Links */}
-          <nav className="hidden md:flex items-center gap-6" aria-label="Primary navigation">
-            {navItems.map((item) => {
-              const active = view === item.id;
-              return (
+      <div className="flex-1 min-w-0 flex flex-col">
+        {!isNocturne ? (
+          <>
+            {/* Classic Top Bar: Strict 3-Zone Contract on Desktop, Compact App Bar on Mobile */}
+            <header
+              className={`${
+                view === 'practice' && mobileContinuousDockActive
+                  ? 'static lg:sticky'
+                  : 'sticky [@media(max-height:520px)]:static'
+              } top-0 z-30 h-14 border-b border-[#E4E7EC] dark:border-[#222938] bg-white/90 dark:bg-[#0B0E14]/90 backdrop-blur-md`}
+            >
+              <div className="mx-auto max-w-7xl h-full px-4 sm:px-6 flex items-center justify-between gap-8">
+                {/* Zone 1: Single-line Brand Wordmark */}
                 <button
-                  key={item.id}
                   type="button"
-                  aria-current={active ? 'page' : undefined}
-                  onClick={() => navigateToView(item.id)}
-                  className={`py-1 text-sm font-medium transition-colors whitespace-nowrap shrink-0 border-b-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 rounded ${
-                    active
-                      ? 'border-blue-600 dark:border-blue-400 text-slate-900 dark:text-slate-100'
-                      : 'border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+                  onClick={() => navigateToView('practice')}
+                  className="text-lg font-display font-bold tracking-tight text-slate-900 dark:text-slate-100 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 rounded"
+                >
+                  Clave
+                </button>
+
+                {/* Zone 2: Clean Single-Line Navigation Links */}
+                <nav className="hidden md:flex items-center gap-6" aria-label={catalog.nav.primaryNavLabel}>
+                  {navItems.map((item) => {
+                    const active = view === item.id;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        aria-current={active ? 'page' : undefined}
+                        onClick={() => navigateToView(item.id)}
+                        className={`py-1 text-sm font-medium transition-colors whitespace-nowrap shrink-0 border-b-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 rounded ${
+                          active
+                            ? 'border-blue-600 dark:border-blue-400 text-slate-900 dark:text-slate-100'
+                            : 'border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+                        }`}
+                      >
+                        {item.label}
+                      </button>
+                    );
+                  })}
+                </nav>
+
+                {/* Zone 3: 1 Primary Action */}
+                <div className="flex items-center shrink-0">
+                  <button
+                    type="button"
+                    onClick={handleMidiCtaClick}
+                    className={`px-4 py-2 text-xs font-medium rounded-lg transition-colors whitespace-nowrap shrink-0 min-h-[38px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
+                      midi.status === 'connected'
+                        ? 'bg-emerald-600 text-white hover:bg-emerald-700'
+                        : 'bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 hover:opacity-90'
+                    }`}
+                  >
+                    {midiCtaLabel}
+                  </button>
+                </div>
+              </div>
+            </header>
+
+            <StorageStatusBanner onOpenMetrics={() => navigateToView('metrics')} />
+
+            {/* Secondary Utility Bar (Theme Toggle + PWA Install + Active MIDI Device Readout) */}
+            <div className="border-b border-[#E4E7EC]/70 dark:border-[#222938]/70 bg-[#F8F9FA] dark:bg-[#0B0E14]">
+              <div className="mx-auto max-w-7xl px-4 sm:px-6 py-2 flex items-center justify-between gap-4 text-xs">
+                <div className="text-slate-500 dark:text-slate-400 truncate">
+                  {midi.status === 'connected' && midi.devices[0]
+                    ? `${catalog.nav.usbMidiPrefix} ${midi.devices[0].name}`
+                    : catalog.nav.inputReady}
+                </div>
+
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    aria-expanded={displaySettingsOpen}
+                    aria-label={catalog.display.dialogTitle}
+                    onClick={() => setDisplaySettingsOpen(true)}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-[#E4E7EC] dark:border-[#222938] bg-white dark:bg-[#131822] px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0 min-h-[36px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                  >
+                    <Globe className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>{catalog.display.buttonLabel}</span>
+                  </button>
+                  <button
+                    type="button"
+                    aria-expanded={helpOpen}
+                    aria-controls="clave-help-panel"
+                    aria-label={catalog.nav.helpAriaLabel}
+                    onClick={() => setHelpOpen((prev) => !prev)}
+                    className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 min-h-[36px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
+                      helpOpen
+                        ? 'border-blue-600 bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300'
+                        : 'border-[#E4E7EC] dark:border-[#222938] bg-white dark:bg-[#131822] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800'
+                    }`}
+                  >
+                    <HelpCircle className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>{catalog.nav.help}</span>
+                  </button>
+                  <button
+                    type="button"
+                    aria-current={view === 'metrics' ? 'page' : undefined}
+                    onClick={() => navigateToView('metrics')}
+                    className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 min-h-[36px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
+                      view === 'metrics'
+                        ? 'border-blue-600 bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300'
+                        : 'border-[#E4E7EC] dark:border-[#222938] bg-white dark:bg-[#131822] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800'
+                    }`}
+                  >
+                    <BarChart3 className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>{catalog.nav.metrics}</span>
+                  </button>
+                  <PWAInstallButton />
+                  <button
+                    type="button"
+                    onClick={toggleTheme}
+                    aria-label={theme === 'dark' ? catalog.nav.switchToLight : catalog.nav.switchToDark}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-[#E4E7EC] dark:border-[#222938] bg-white dark:bg-[#131822] px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0 min-h-[36px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                  >
+                    {theme === 'dark' ? (
+                      <>
+                        <Sun className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>{catalog.nav.light}</span>
+                      </>
+                    ) : (
+                      <>
+                        <Moon className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>{catalog.nav.dark}</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+              </div>
+            </div>
+          </>
+        ) : (
+          <>
+            {/* Nocturne Mobile Compact Top Bar */}
+            <header
+              className={`md:hidden ${
+                view === 'practice' && mobileContinuousDockActive
+                  ? 'static'
+                  : 'sticky [@media(max-height:520px)]:static'
+              } top-0 z-30 h-14 border-b nocturne-topbar px-3 flex items-center justify-between gap-1.5`}
+            >
+              <button
+                type="button"
+                onClick={() => navigateToView('practice')}
+                className="font-display text-lg font-medium tracking-tight whitespace-nowrap shrink-0 text-[var(--studio-ink)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 rounded"
+              >
+                Clave
+              </button>
+              <div className="flex items-center gap-1 shrink-0 min-w-0">
+                <button
+                  type="button"
+                  aria-current={view === 'metrics' ? 'page' : undefined}
+                  aria-label={catalog.nav.metrics}
+                  onClick={() => navigateToView('metrics')}
+                  className={`p-2 rounded-lg border min-w-[36px] min-h-[36px] flex items-center justify-center ${
+                    view === 'metrics'
+                      ? 'border-[var(--studio-accent)] bg-[var(--studio-accent-soft)] text-[var(--studio-ink)]'
+                      : 'border-[var(--studio-line)] text-[var(--studio-ink)]'
                   }`}
                 >
-                  {item.label}
+                  <BarChart3 className="w-4 h-4" aria-hidden="true" />
                 </button>
-              );
-            })}
-          </nav>
+                <button
+                  type="button"
+                  aria-label={catalog.display.dialogTitle}
+                  onClick={() => setDisplaySettingsOpen(true)}
+                  className="p-2 rounded-lg border border-[var(--studio-line)] text-[var(--studio-ink)] min-w-[36px] min-h-[36px] flex items-center justify-center"
+                >
+                  <Globe className="w-4 h-4" aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  aria-label={catalog.nav.helpAriaLabel}
+                  onClick={() => setHelpOpen((prev) => !prev)}
+                  className="p-2 rounded-lg border border-[var(--studio-line)] text-[var(--studio-ink)] min-w-[36px] min-h-[36px] flex items-center justify-center"
+                >
+                  <HelpCircle className="w-4 h-4" aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  aria-label={theme === 'dark' ? catalog.nav.switchToLight : catalog.nav.switchToDark}
+                  onClick={toggleTheme}
+                  className="p-2 rounded-lg border border-[var(--studio-line)] text-[var(--studio-ink)] min-w-[36px] min-h-[36px] flex items-center justify-center"
+                >
+                  {theme === 'dark' ? <Sun className="w-4 h-4" aria-hidden="true" /> : <Moon className="w-4 h-4" aria-hidden="true" />}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleMidiCtaClick}
+                  className={`px-2.5 py-1.5 text-xs font-medium rounded-lg whitespace-nowrap shrink-0 min-h-[36px] ${
+                    midi.status === 'connected' ? 'bg-emerald-600 text-white' : 'nocturne-accent-btn'
+                  }`}
+                >
+                  {midiCtaLabel}
+                </button>
+              </div>
+            </header>
 
-          {/* Zone 3: 1 Primary Action */}
-          <div className="flex items-center shrink-0">
-            <button
-              type="button"
-              onClick={() => {
-                if (midi.status !== 'connected') {
-                  void midi.connectMidi();
-                }
-                navigateToView('midi');
-              }}
-              className={`px-4 py-2 text-xs font-medium rounded-lg transition-colors whitespace-nowrap shrink-0 min-h-[38px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
-                midi.status === 'connected'
-                  ? 'bg-emerald-600 text-white hover:bg-emerald-700'
-                  : 'bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 hover:opacity-90'
-              }`}
-            >
-              {midiCtaLabel}
-            </button>
-          </div>
-        </div>
-      </header>
+            <StorageStatusBanner onOpenMetrics={handleOpenMetrics} />
+          </>
+        )}
 
-      <StorageStatusBanner onOpenMetrics={() => navigateToView('metrics')} />
-
-      {/* Secondary Utility Bar (Theme Toggle + PWA Install + Active MIDI Device Readout) */}
-      <div className="border-b border-[#E4E7EC]/70 dark:border-[#222938]/70 bg-[#F8F9FA] dark:bg-[#0B0E14]">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 py-2 flex items-center justify-between gap-4 text-xs">
-          <div className="text-slate-500 dark:text-slate-400 truncate">
-            {midi.status === 'connected' && midi.devices[0]
-              ? `USB MIDI: ${midi.devices[0].name}`
-              : 'Touch, QWERTY, or USB MIDI ready'}
-          </div>
-
-          <div className="flex items-center gap-2 shrink-0">
-            <button
-              type="button"
-              aria-expanded={helpOpen}
-              aria-controls="clave-help-panel"
-              aria-label="Help & controls guide"
-              onClick={() => setHelpOpen((prev) => !prev)}
-              className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 min-h-[36px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
-                helpOpen
-                  ? 'border-blue-600 bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300'
-                  : 'border-[#E4E7EC] dark:border-[#222938] bg-white dark:bg-[#131822] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800'
-              }`}
-            >
-              <HelpCircle className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>Help</span>
-            </button>
-            <button
-              type="button"
-              aria-current={view === 'metrics' ? 'page' : undefined}
-              onClick={() => navigateToView('metrics')}
-              className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 min-h-[36px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
-                view === 'metrics'
-                  ? 'border-blue-600 bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300'
-                  : 'border-[#E4E7EC] dark:border-[#222938] bg-white dark:bg-[#131822] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800'
-              }`}
-            >
-              <BarChart3 className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>Metrics</span>
-            </button>
-            <PWAInstallButton />
-            <button
-              type="button"
-              onClick={toggleTheme}
-              aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[#E4E7EC] dark:border-[#222938] bg-white dark:bg-[#131822] px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0 min-h-[36px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
-            >
-              {theme === 'dark' ? (
-                <>
-                  <Sun className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>Light</span>
-                </>
-              ) : (
-                <>
-                  <Moon className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>Dark</span>
-                </>
-              )}
-            </button>
-          </div>
-        </div>
-      </div>
+      <DisplaySettingsPopover
+        open={displaySettingsOpen}
+        prefs={uiPrefs}
+        onChange={setUiPrefs}
+        onClose={handleCloseDisplaySettings}
+      />
 
       <HelpGuidePanel
         open={helpOpen}
-        onClose={() => setHelpOpen(false)}
-        onReopenOnboarding={() => setOnboardingMode('reopened')}
+        onClose={handleCloseHelp}
+        onReopenOnboarding={handleReopenOnboarding}
       />
 
       {/* Main Content Container */}
@@ -1109,10 +752,16 @@ export default function App() {
         id="main-content"
         ref={mainRef}
         tabIndex={-1}
-        className="flex-1 mx-auto w-full max-w-7xl px-4 sm:px-6 py-5 sm:py-6 pb-24 md:pb-8 focus:outline-none"
+        className={`flex-1 mx-auto w-full ${
+          isNocturne ? 'max-w-[1280px] px-4 sm:px-7 lg:px-9 py-5 sm:py-7' : 'max-w-7xl px-4 sm:px-6 py-5 sm:py-6'
+        } ${
+          view === 'practice' && mobileContinuousDockActive
+            ? 'pb-24 lg:pb-8'
+            : 'pb-24 md:pb-8'
+        } focus:outline-none`}
       >
         <ErrorBoundary label={VIEW_LABELS[view]} resetKey={view}>
-          <Suspense fallback={viewFallback}>
+          <Suspense fallback={VIEW_FALLBACK}>
             {view === 'practice' && (
               <AdaptivePracticeView
                 learningState={learningState}
@@ -1144,6 +793,9 @@ export default function App() {
                 onOpenAcademy={() => navigateToView('lessons')}
                 onOpenReview={() => navigateToView('review')}
                 onSaveCreativeArtifact={handleSaveCreativeArtifact}
+                onRegisterPracticeCommandHandler={registerPracticeCommandHandler}
+                onMobileContinuousDockActiveChange={setMobileContinuousDockActive}
+                locale={uiPrefs.locale}
               />
             )}
 
@@ -1214,6 +866,7 @@ export default function App() {
                 onPracticeSkill={handlePracticeSkill}
                 onOpenLesson={handleOpenLesson}
                 onOpenReview={() => navigateToView('review')}
+                locale={uiPrefs.locale}
               />
             )}
 
@@ -1250,6 +903,7 @@ export default function App() {
                 onClearDiagnostics={midi.clearDiagnosticEvents}
                 onBuildDiagnosticSnapshot={midi.buildDiagnosticSnapshot}
                 onConnectMidi={midi.connectMidi}
+                locale={uiPrefs.locale}
               />
             )}
           </Suspense>
@@ -1277,18 +931,24 @@ export default function App() {
         </footer>
       </main>
 
-      {/* Mobile Bottom Navigation Bar (44px+ touch targets, <= 15% mobile height combined with header) */}
+      {/* Mobile Bottom Navigation Bar (44px+ touch targets, hidden while Continuous Practice dock takes the thumb slot) */}
       <nav
-        aria-label="Mobile navigation"
-        className="md:hidden fixed bottom-0 left-0 right-0 z-40 border-t border-[#E4E7EC] dark:border-[#222938] bg-white/95 dark:bg-[#0B0E14]/95 backdrop-blur-md pb-safe"
+        aria-label={catalog.nav.mobileNavLabel}
+        className={
+          view === 'practice' && mobileContinuousDockActive
+            ? 'hidden'
+            : isNocturne
+              ? 'md:hidden fixed bottom-0 left-0 right-0 z-40 border-t nocturne-topbar pb-safe'
+              : 'md:hidden fixed bottom-0 left-0 right-0 z-40 border-t border-[#E4E7EC] dark:border-[#222938] bg-white/95 dark:bg-[#0B0E14]/95 backdrop-blur-md pb-safe'
+        }
       >
         <div className="grid grid-cols-5 h-14">
           {[
-            { id: 'practice' as AppView, label: 'Practice', Icon: Music },
-            { id: 'lessons' as AppView, label: 'Academy', Icon: GraduationCap },
-            { id: 'review' as AppView, label: 'Review', Icon: CalendarClock },
-            { id: 'skills' as AppView, label: 'Skills', Icon: Layers },
-            { id: 'library' as AppView, label: 'Library', Icon: BookOpen },
+            { id: 'practice' as AppView, label: catalog.nav.practice, Icon: Music },
+            { id: 'lessons' as AppView, label: catalog.nav.lessons, Icon: GraduationCap },
+            { id: 'review' as AppView, label: catalog.nav.review, Icon: CalendarClock },
+            { id: 'skills' as AppView, label: catalog.nav.skills, Icon: Layers },
+            { id: 'library' as AppView, label: catalog.nav.library, Icon: BookOpen },
           ].map(({ id, label, Icon }) => {
             const active = view === id;
             return (
@@ -1312,6 +972,7 @@ export default function App() {
       </nav>
 
       <OfflineIndicator />
+      </div>
     </div>
   );
 }

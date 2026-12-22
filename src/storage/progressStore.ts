@@ -8,6 +8,7 @@ export {
   CUSTOM_PIECES_KEY,
   LEARNING_STATE_KEY,
   LESSON_PROGRESS_KEY,
+  LIBRARY_METADATA_KEY,
   MANAGED_STORAGE_KEYS,
   MAX_BACKUP_TEXT_LENGTH,
   MAX_CREATIVE_PORTFOLIO,
@@ -97,6 +98,7 @@ export {
 
 export {
   exportProgressJson,
+  importProgressBackupAndSyncBlobs,
   importProgressJson,
   previewProgressBackupImport,
   type BackupImportPreview,

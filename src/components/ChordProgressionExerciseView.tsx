@@ -11,6 +11,7 @@ import {
 import { NoteAttempt, PracticeSessionRecord } from '../types/music';
 import { GrandStaffView } from './GrandStaffView';
 import { PracticeWorkspace } from './PracticeWorkspace';
+import type { PracticeTransportState } from '../learning/practiceNavigation';
 
 interface ChordProgressionExerciseViewProps {
   exercise: GeneratedExercise;
@@ -31,6 +32,7 @@ interface ChordProgressionExerciseViewProps {
   onSessionComplete: (record: PracticeSessionRecord) => void;
   onOpenLibrary: () => void;
   onNextExercise?: () => void;
+  onTransportStateChange?: (state: PracticeTransportState | null) => void;
 }
 
 function isProgressionOutcome(
@@ -56,6 +58,7 @@ export const ChordProgressionExerciseView: React.FC<ChordProgressionExerciseView
   onSessionComplete,
   onOpenLibrary,
   onNextExercise,
+  onTransportStateChange,
 }) => {
   if (!exercise.piece) return null;
   const isSolved = Boolean(completedOutcome?.completed);
@@ -180,6 +183,7 @@ export const ChordProgressionExerciseView: React.FC<ChordProgressionExerciseView
           onOpenLibrary={onOpenLibrary}
           showInstructionalKeyHighlights={showKeyHighlights}
           onToggleInstructionalKeyHighlights={onToggleKeyHighlights}
+          onTransportStateChange={onTransportStateChange}
         />
       )}
     </div>

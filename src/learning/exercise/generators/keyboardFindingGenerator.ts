@@ -1,5 +1,5 @@
 import { isBlackKey, midiToNoteName } from '../../../utils/musicTheory';
-import { computeExerciseFingerprint, computeExerciseId } from '../exerciseRegistry';
+import { computeExerciseFingerprint, computeExerciseId } from '../exerciseIdentity';
 import {
   ExerciseGeneratorConfig,
   ExerciseGeneratorDefinition,

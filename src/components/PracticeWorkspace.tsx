@@ -1,17 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  CheckCircle2,
-  ChevronLeft,
-  ChevronRight,
-  Eye,
-  Headphones,
-  Pause,
-  Play,
-  Repeat,
-  RotateCcw,
-  Volume2,
-  VolumeX,
-} from 'lucide-react';
+import { Play, X } from 'lucide-react';
 import {
   NoteAttempt,
   Piece,
@@ -33,9 +21,12 @@ import type {
 import {
   type ExerciseAttemptSummary,
   type PersistedLearningState,
+  resolveFlowCountInMode,
+  resolveFlowStartOnFirstCorrectNote,
   resolveShowInstructionalKeyHighlights,
 } from '../learning/skillTracker';
 import { getMusicalPosition } from '../engine/timingEngine';
+import type { FlowCountInMode } from '../engine/flowStart';
 import { midiToNoteName } from '../utils/musicTheory';
 import { PracticeLoopRequest, usePracticeSession } from '../hooks/usePracticeSession';
 import { CompositionAnalysisPanel } from './CompositionAnalysisPanel';
@@ -43,6 +34,11 @@ import { GrandStaffView } from './GrandStaffView';
 import { PianoRollView } from './PianoRollView';
 import { BeatSheetView } from './BeatSheetView';
 import { PianoKeyboard } from './PianoKeyboard';
+import { ContinuousPracticeDock } from './ContinuousPracticeDock';
+import { PracticeControlDeck } from './practiceWorkspace/PracticeControlDeck';
+import { KeyboardRangeToolbar } from './practiceWorkspace/KeyboardRangeToolbar';
+import { PracticeCompletionCard } from './practiceWorkspace/PracticeCompletionCard';
+import type { PracticeTransportState } from '../learning/practiceNavigation';
 
 interface PracticeWorkspaceProps {
   piece: Piece;
@@ -78,6 +74,14 @@ interface PracticeWorkspaceProps {
   completedLessonIds?: string[];
   showInstructionalKeyHighlights?: boolean;
   onToggleInstructionalKeyHighlights?: (next: boolean) => void;
+  onUpdateFlowStartPreferences?: (patch: {
+    flowCountInMode?: FlowCountInMode;
+    flowStartOnFirstCorrectNote?: boolean;
+  }) => void;
+  onTransportStateChange?: (state: PracticeTransportState | null) => void;
+  showMobileContinuousDock?: boolean;
+  onBackToPlan?: () => void;
+  onOpenNavigationSettings?: () => void;
 }
 
 export const PracticeWorkspace: React.FC<PracticeWorkspaceProps> = ({
@@ -107,10 +111,23 @@ export const PracticeWorkspace: React.FC<PracticeWorkspaceProps> = ({
   completedLessonIds,
   showInstructionalKeyHighlights: showInstructionalKeyHighlightsProp,
   onToggleInstructionalKeyHighlights,
+  onUpdateFlowStartPreferences,
+  onTransportStateChange,
+  showMobileContinuousDock = false,
+  onBackToPlan,
+  onOpenNavigationSettings,
 }) => {
   const defaultHighlightsOn =
     showInstructionalKeyHighlightsProp ??
     resolveShowInstructionalKeyHighlights(learningState?.preferences);
+  const initialCountInMode = useMemo(
+    () => resolveFlowCountInMode(learningState?.preferences),
+    [learningState?.preferences]
+  );
+  const initialStartOnFirstNote = useMemo(
+    () => resolveFlowStartOnFirstCorrectNote(learningState?.preferences),
+    [learningState?.preferences]
+  );
   const [localHighlightOverride, setLocalHighlightOverride] = useState<boolean | null>(null);
   const effectiveKeyHighlights = localHighlightOverride ?? defaultHighlightsOn;
   const [visualMode, setVisualMode] = useState<VisualMode>(initialVisualMode);
@@ -190,6 +207,14 @@ export const PracticeWorkspace: React.FC<PracticeWorkspaceProps> = ({
     activateMeasureLoop,
     steps,
     sessionStatus,
+    flowPhase,
+    flowCountInMode,
+    setFlowCountInMode,
+    flowStartOnFirstNote,
+    setFlowStartOnFirstNote,
+    countInState,
+    armedTargetStep,
+    cancelFlowStart,
     isPlayingFlow,
     toggleFlowPlayback,
     isDemoPlaying,
@@ -216,6 +241,12 @@ export const PracticeWorkspace: React.FC<PracticeWorkspaceProps> = ({
     initialMode,
     initialHandFilter,
     initialLoopRequest,
+    initialCountInMode,
+    initialStartOnFirstNote,
+    onFlowCountInModeChange: (nextMode) =>
+      onUpdateFlowStartPreferences?.({ flowCountInMode: nextMode }),
+    onFlowStartOnFirstNoteChange: (enabled) =>
+      onUpdateFlowStartPreferences?.({ flowStartOnFirstCorrectNote: enabled }),
     activeMidiNotes,
     registerPracticeNoteHandler,
     registerSustainConsumer,
@@ -231,6 +262,68 @@ export const PracticeWorkspace: React.FC<PracticeWorkspaceProps> = ({
       setLastSkillFeedback(null);
     }
   }, [completedSummary]);
+
+  const flowCanToggle = practiceMode === 'flow' && sessionStatus !== 'idle';
+  const flowPrimaryButtonLabel =
+    flowPhase === 'running'
+      ? 'Pause Flow'
+      : flowPhase === 'counting-in'
+        ? countInState
+          ? `Cancel (${countInState.currentLabel})`
+          : 'Cancel Count-in'
+        : flowPhase === 'armed'
+          ? 'Cancel Arm'
+          : flowPhase === 'paused'
+            ? 'Resume Flow'
+            : flowStartOnFirstNote
+              ? 'Arm Flow'
+              : 'Start Flow';
+  const flowDockLabel =
+    flowPhase === 'running'
+      ? 'Pause'
+      : flowPhase === 'counting-in'
+        ? countInState
+          ? `Cancel (${countInState.currentLabel})`
+          : 'Cancel'
+        : flowPhase === 'armed'
+          ? 'Armed'
+          : flowPhase === 'paused'
+            ? 'Resume'
+            : flowStartOnFirstNote
+              ? 'Arm'
+              : 'Start';
+
+  const transportState = useMemo<PracticeTransportState>(
+    () => ({
+      hasPlayPause: true,
+      isPlaying: flowCanToggle
+        ? flowPhase === 'running' || flowPhase === 'counting-in' || flowPhase === 'armed'
+        : isDemoPlaying,
+      playPauseLabel: flowCanToggle ? flowDockLabel : isDemoPlaying ? 'Stop' : 'Listen',
+      togglePlayPause: flowCanToggle ? toggleFlowPlayback : toggleDemoPlayback,
+      repeat: resetSession,
+    }),
+    [
+      flowCanToggle,
+      flowPhase,
+      flowDockLabel,
+      isDemoPlaying,
+      toggleFlowPlayback,
+      toggleDemoPlayback,
+      resetSession,
+    ]
+  );
+
+  useEffect(() => {
+    if (!onTransportStateChange) return;
+    onTransportStateChange(transportState);
+  }, [onTransportStateChange, transportState]);
+
+  useEffect(() => {
+    return () => {
+      onTransportStateChange?.(null);
+    };
+  }, [onTransportStateChange]);
 
   const handleToggleAnalysis = () => {
     if (analysisOpen) {
@@ -379,216 +472,39 @@ export const PracticeWorkspace: React.FC<PracticeWorkspaceProps> = ({
         </div>
       </div>
 
-      {/* Practice Control Deck */}
-      <div className="rounded-2xl border border-[#E4E7EC] dark:border-[#222938] bg-white dark:bg-[#131822] p-3.5 sm:p-4 flex flex-wrap items-center justify-between gap-3">
-        {/* Left Controls: Play / Mode / Hand */}
-        <div className="flex flex-wrap items-center gap-2">
-          {practiceMode === 'flow' && (
-            <button
-              type="button"
-              disabled={sessionStatus === 'idle'}
-              onClick={toggleFlowPlayback}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-xs font-medium text-white hover:bg-blue-700 disabled:opacity-40 transition-colors whitespace-nowrap shrink-0 min-h-[40px]"
-            >
-              {isPlayingFlow ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
-              {isPlayingFlow ? 'Pause Flow' : 'Start Flow'}
-            </button>
-          )}
-
-          <button
-            type="button"
-            aria-pressed={isDemoPlaying}
-            onClick={toggleDemoPlayback}
-            className={`inline-flex items-center gap-1.5 rounded-lg border px-3.5 py-2 text-xs font-medium transition-colors whitespace-nowrap shrink-0 min-h-[40px] ${
-              isDemoPlaying
-                ? 'border-blue-600 bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300'
-                : 'border-[#E4E7EC] dark:border-[#222938] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800'
-            }`}
-          >
-            <Headphones className="w-3.5 h-3.5" aria-hidden="true" />
-            {isDemoPlaying ? 'Stop Preview' : 'Listen'}
-          </button>
-
-          <button
-            type="button"
-            onClick={resetSession}
-            aria-label="Restart study"
-            className="inline-flex items-center gap-1.5 rounded-lg border border-[#E4E7EC] dark:border-[#222938] px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0 min-h-[40px]"
-          >
-            <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
-            Restart
-          </button>
-
-          {/* Practice Mode Segmented Switch */}
-          <div
-            role="group"
-            aria-label="Practice mode"
-            className="flex items-center p-1 rounded-lg bg-slate-100 dark:bg-[#0B0E14] border border-[#E4E7EC] dark:border-[#222938]"
-          >
-            {(['wait', 'flow'] as PracticeMode[]).map((m) => (
-              <button
-                key={m}
-                type="button"
-                aria-pressed={practiceMode === m}
-                onClick={() => setPracticeMode(m)}
-                className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
-                  practiceMode === m
-                    ? 'bg-white dark:bg-[#1E2534] text-slate-900 dark:text-slate-100 shadow-xs'
-                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-                }`}
-              >
-                {m === 'wait' ? 'Wait Mode' : 'Tempo Flow'}
-              </button>
-            ))}
-          </div>
-
-          {/* Hand Filter Segmented Switch */}
-          <div
-            role="group"
-            aria-label="Hand filter"
-            className="flex items-center p-1 rounded-lg bg-slate-100 dark:bg-[#0B0E14] border border-[#E4E7EC] dark:border-[#222938]"
-          >
-            {(
-              [
-                { id: 'both', label: 'Both' },
-                { id: 'right', label: 'RH' },
-                { id: 'left', label: 'LH' },
-              ] as Array<{ id: PracticeHandFilter; label: string }>
-            ).map((h) => (
-              <button
-                key={h.id}
-                type="button"
-                aria-pressed={handFilter === h.id}
-                onClick={() => setHandFilter(h.id)}
-                className={`px-2.5 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
-                  handFilter === h.id
-                    ? 'bg-white dark:bg-[#1E2534] text-slate-900 dark:text-slate-100 shadow-xs'
-                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-                }`}
-              >
-                {h.label}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {/* Right Controls: Tempo / Metronome / Visual View / Loop */}
-        <div className="flex flex-wrap items-center gap-2">
-          {/* Tempo BPM */}
-          <div className="flex items-center gap-2 rounded-lg border border-[#E4E7EC] dark:border-[#222938] px-3 py-1.5 min-h-[40px]">
-            <span className="text-xs text-slate-500 dark:text-slate-400">Tempo</span>
-            <input
-              type="range"
-              min={40}
-              max={160}
-              value={tempoBpm}
-              onChange={(e) => setTempoBpm(Number(e.target.value))}
-              aria-label="Tempo BPM"
-              className="w-20 accent-blue-600"
-            />
-            <span className="text-xs font-mono tabular-nums font-semibold text-slate-900 dark:text-slate-100 w-12 text-right">
-              {tempoBpm} BPM
-            </span>
-          </div>
-
-          <button
-            type="button"
-            aria-pressed={metronomeOn}
-            onClick={() => setMetronomeOn((v) => !v)}
-            className={`px-3 py-2 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 min-h-[40px] ${
-              metronomeOn
-                ? 'border-blue-600 bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300'
-                : 'border-[#E4E7EC] dark:border-[#222938] text-slate-600 dark:text-slate-400'
-            }`}
-          >
-            Click {metronomeOn ? 'On' : 'Off'}
-          </button>
-
-          {/* A-B Measure Loop Toggle */}
-          <button
-            type="button"
-            aria-pressed={loopEnabled}
-            onClick={() => setLoopEnabled((v) => !v)}
-            className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 min-h-[40px] ${
-              loopEnabled
-                ? 'border-blue-600 bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300'
-                : 'border-[#E4E7EC] dark:border-[#222938] text-slate-600 dark:text-slate-400'
-            }`}
-          >
-            <Repeat className="w-3.5 h-3.5" aria-hidden="true" />
-            Loop
-          </button>
-
-          {/* Visual Stage Switch */}
-          <div
-            role="group"
-            aria-label="Visual stage mode"
-            className="flex items-center p-1 rounded-lg bg-slate-100 dark:bg-[#0B0E14] border border-[#E4E7EC] dark:border-[#222938]"
-          >
-            {(
-              [
-                { id: 'roll', label: 'Falling Notes' },
-                { id: 'staff', label: 'Sheet Music' },
-                { id: 'split', label: 'Split' },
-                { id: 'sheet', label: 'Beat Sheet' },
-              ] as Array<{ id: VisualMode; label: string }>
-            ).map((v) => (
-              <button
-                key={v.id}
-                type="button"
-                aria-pressed={visualMode === v.id}
-                onClick={() => setVisualMode(v.id)}
-                className={`px-2.5 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
-                  visualMode === v.id
-                    ? 'bg-white dark:bg-[#1E2534] text-slate-900 dark:text-slate-100 shadow-xs'
-                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-                }`}
-              >
-                {v.label}
-              </button>
-            ))}
-          </div>
-
-          <button
-            type="button"
-            aria-pressed={muted}
-            onClick={toggleMute}
-            aria-label={muted ? 'Unmute audio synth' : 'Mute audio synth'}
-            className="p-2 rounded-lg border border-[#E4E7EC] dark:border-[#222938] text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 min-h-[40px] min-w-[40px] flex items-center justify-center"
-          >
-            {muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
-          </button>
-        </div>
-      </div>
-
-      {/* Optional Loop Bar Range Selector */}
-      {loopEnabled && (
-        <div className="rounded-xl border border-[#E4E7EC] dark:border-[#222938] bg-white dark:bg-[#131822] px-4 py-2.5 flex flex-wrap items-center gap-4 text-xs">
-          <span className="font-medium text-slate-700 dark:text-slate-200">Measure Loop Range</span>
-          <label className="flex items-center gap-2 text-slate-600 dark:text-slate-400">
-            From Bar
-            <input
-              type="number"
-              min={1}
-              max={totalMeasures}
-              value={loopStart}
-              onChange={(e) => setLoopStart(Math.max(1, Math.min(totalMeasures, Number(e.target.value) || 1)))}
-              className="w-16 px-2 py-1 rounded-md border border-[#E4E7EC] dark:border-[#222938] bg-slate-50 dark:bg-[#0B0E14] font-mono tabular-nums text-slate-900 dark:text-slate-100"
-            />
-          </label>
-          <label className="flex items-center gap-2 text-slate-600 dark:text-slate-400">
-            To Bar
-            <input
-              type="number"
-              min={1}
-              max={totalMeasures}
-              value={loopEnd}
-              onChange={(e) => setLoopEnd(Math.max(1, Math.min(totalMeasures, Number(e.target.value) || totalMeasures)))}
-              className="w-16 px-2 py-1 rounded-md border border-[#E4E7EC] dark:border-[#222938] bg-slate-50 dark:bg-[#0B0E14] font-mono tabular-nums text-slate-900 dark:text-slate-100"
-            />
-          </label>
-        </div>
-      )}
+      <PracticeControlDeck
+        practiceMode={practiceMode}
+        onChangePracticeMode={setPracticeMode}
+        handFilter={handFilter}
+        onChangeHandFilter={setHandFilter}
+        sessionStatus={sessionStatus}
+        flowPhase={flowPhase}
+        isPlayingFlow={isPlayingFlow}
+        flowPrimaryButtonLabel={flowPrimaryButtonLabel}
+        onToggleFlowPlayback={toggleFlowPlayback}
+        isDemoPlaying={isDemoPlaying}
+        onToggleDemoPlayback={toggleDemoPlayback}
+        onResetSession={resetSession}
+        tempoBpm={tempoBpm}
+        onChangeTempoBpm={setTempoBpm}
+        metronomeOn={metronomeOn}
+        onToggleMetronome={() => setMetronomeOn((v) => !v)}
+        loopEnabled={loopEnabled}
+        onToggleLoop={() => setLoopEnabled((v) => !v)}
+        loopStart={loopStart}
+        loopEnd={loopEnd}
+        totalMeasures={totalMeasures}
+        onChangeLoopStart={setLoopStart}
+        onChangeLoopEnd={setLoopEnd}
+        visualMode={visualMode}
+        onChangeVisualMode={setVisualMode}
+        muted={muted}
+        onToggleMute={toggleMute}
+        flowCountInMode={flowCountInMode}
+        onChangeFlowCountInMode={setFlowCountInMode}
+        flowStartOnFirstNote={flowStartOnFirstNote}
+        onToggleFlowStartOnFirstNote={() => setFlowStartOnFirstNote(!flowStartOnFirstNote)}
+      />
 
       {/* Real-Time Feedback Banner (Color + Explicit Text Label) */}
       <div
@@ -623,130 +539,114 @@ export const PracticeWorkspace: React.FC<PracticeWorkspaceProps> = ({
         </span>
       </div>
 
-      {/* Keyboard Range & Ergonomic Touch Toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center rounded-lg border border-[#E4E7EC] dark:border-[#222938] bg-white dark:bg-[#131822] p-0.5">
-            <button
-              type="button"
-              onClick={() => setBaseOctave((o) => Math.max(1, o - 1))}
-              aria-label="Shift keyboard down one octave"
-              className="p-2 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-md min-h-[36px] min-w-[36px] flex items-center justify-center"
-            >
-              <ChevronLeft className="w-4 h-4" />
-            </button>
-            <span className="px-2 font-mono tabular-nums text-slate-700 dark:text-slate-200">
-              {midiToNoteName(startMidi)}–{midiToNoteName(endMidi)}
-            </span>
-            <button
-              type="button"
-              onClick={() => setBaseOctave((o) => Math.min(5, o + 1))}
-              aria-label="Shift keyboard up one octave"
-              className="p-2 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-md min-h-[36px] min-w-[36px] flex items-center justify-center"
-            >
-              <ChevronRight className="w-4 h-4" />
-            </button>
+      <KeyboardRangeToolbar
+        startMidi={startMidi}
+        endMidi={endMidi}
+        octaveSpan={octaveSpan}
+        sustainActive={sustainActive}
+        effectiveKeyHighlights={effectiveKeyHighlights}
+        showNoteNames={showNoteNames}
+        showFingerings={showFingerings}
+        showQwerty={showQwerty}
+        onShiftOctaveDown={() => setBaseOctave((o) => Math.max(1, o - 1))}
+        onShiftOctaveUp={() => setBaseOctave((o) => Math.min(5, o + 1))}
+        onChangeOctaveSpan={setOctaveSpan}
+        onToggleSustain={() => onSustainToggle(!sustainActive)}
+        onToggleKeyHighlights={() => {
+          const next = !effectiveKeyHighlights;
+          if (onToggleInstructionalKeyHighlights) {
+            setLocalHighlightOverride(null);
+            onToggleInstructionalKeyHighlights(next);
+          } else {
+            setLocalHighlightOverride(next);
+          }
+        }}
+        onToggleNoteNames={() => setShowNoteNames((v) => !v)}
+        onToggleFingerings={() => setShowFingerings((v) => !v)}
+        onToggleQwerty={() => setShowQwerty((v) => !v)}
+      />
+
+      {/* Prominent Count-In or Armed Status Overlay directly above notation stage & keyboard */}
+      {practiceMode === 'flow' && flowPhase === 'counting-in' && countInState && (
+        <div
+          role="status"
+          aria-live="assertive"
+          data-testid="flow-count-in-banner"
+          className="rounded-2xl border-2 border-blue-500/80 dark:border-blue-500/70 bg-blue-50/90 dark:bg-blue-950/40 px-4 py-3.5 sm:px-5 flex flex-wrap items-center justify-between gap-4"
+        >
+          <div className="flex items-center gap-4 min-w-0">
+            <div className="w-14 h-14 rounded-xl bg-blue-600 text-white flex items-center justify-center font-display font-bold text-3xl tabular-nums shrink-0 shadow-xs">
+              {countInState.currentLabel}
+            </div>
+            <div className="min-w-0">
+              <div className="text-sm sm:text-base font-display font-semibold text-slate-900 dark:text-slate-100">
+                Count-in · Place your hands on the keys
+              </div>
+              <div className="mt-0.5 text-xs text-slate-700 dark:text-slate-300 tabular-nums">
+                {countInState.mode === '3s' ? '3-second countdown' : `${piece.timeSignature[0]}/${piece.timeSignature[1]} measure count-in`}
+                {' · Beat '}
+                {countInState.beatNumber}/{countInState.totalBeats}
+                {metronomeOn ? ' · Click active' : ' · Visual only (click off)'}
+              </div>
+              <div className="mt-2 h-1.5 w-44 sm:w-56 rounded-full bg-blue-200 dark:bg-blue-900 overflow-hidden">
+                <div
+                  className="h-full bg-blue-600 dark:bg-blue-400"
+                  style={{ width: `${Math.round(countInState.progress * 100)}%` }}
+                />
+              </div>
+            </div>
           </div>
 
-          <div
-            role="group"
-            aria-label="Keyboard octave span"
-            className="flex items-center p-0.5 rounded-lg border border-[#E4E7EC] dark:border-[#222938] bg-white dark:bg-[#131822]"
+          <button
+            type="button"
+            onClick={cancelFlowStart}
+            data-testid="flow-cancel-count-in"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-blue-300 dark:border-blue-700 bg-white dark:bg-[#131822] px-3.5 py-2 text-xs font-medium text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap min-h-[40px]"
           >
-            {([2, 3, 4] as const).map((span) => (
-              <button
-                key={span}
-                type="button"
-                aria-pressed={octaveSpan === span}
-                onClick={() => setOctaveSpan(span)}
-                className={`px-2.5 py-1.5 rounded-md font-medium transition-colors whitespace-nowrap ${
-                  octaveSpan === span
-                    ? 'bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900'
-                    : 'text-slate-600 dark:text-slate-400'
-                }`}
-              >
-                {span} Oct
-              </button>
-            ))}
+            <X className="w-3.5 h-3.5" aria-hidden="true" />
+            Cancel
+          </button>
+        </div>
+      )}
+
+      {practiceMode === 'flow' && flowPhase === 'armed' && (
+        <div
+          role="status"
+          aria-live="polite"
+          data-testid="flow-armed-banner"
+          className="rounded-2xl border-2 border-amber-500/80 dark:border-amber-500/70 bg-amber-50/90 dark:bg-amber-950/35 px-4 py-3.5 sm:px-5 flex flex-wrap items-center justify-between gap-4"
+        >
+          <div className="flex items-start gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-xl bg-amber-600 text-white flex items-center justify-center shrink-0 mt-0.5">
+              <Play className="w-5 h-5" aria-hidden="true" />
+            </div>
+            <div className="min-w-0">
+              <div className="text-sm sm:text-base font-display font-semibold text-slate-900 dark:text-slate-100">
+                Ready — play the first correct note
+              </div>
+              <div className="mt-0.5 text-xs text-slate-700 dark:text-slate-200">
+                {effectiveKeyHighlights && armedTargetStep
+                  ? `Play ${armedTargetStep.notes
+                      .map((n) =>
+                        midiToNoteName(n.midi, n.preferFlats ?? piece.sharpsOrFlats < 0)
+                      )
+                      .join(' + ')} (Bar ${armedTargetStep.measure}) to start Tempo Flow.`
+                  : `Timeline is paused in Bar ${armedTargetStep?.measure ?? 1} until your first correct note (MIDI, QWERTY, or Touch).`}
+              </div>
+            </div>
           </div>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            aria-pressed={sustainActive}
-            onClick={() => onSustainToggle(!sustainActive)}
-            className={`px-3 py-1.5 rounded-lg border font-medium transition-colors whitespace-nowrap min-h-[36px] ${
-              sustainActive
-                ? 'border-blue-600 bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300'
-                : 'border-[#E4E7EC] dark:border-[#222938] bg-white dark:bg-[#131822] text-slate-600 dark:text-slate-400'
-            }`}
-          >
-            Sustain {sustainActive ? 'Held' : 'Off'}
-          </button>
 
           <button
             type="button"
-            aria-pressed={effectiveKeyHighlights}
-            onClick={() => {
-              const next = !effectiveKeyHighlights;
-              if (onToggleInstructionalKeyHighlights) {
-                setLocalHighlightOverride(null);
-                onToggleInstructionalKeyHighlights(next);
-              } else {
-                setLocalHighlightOverride(next);
-              }
-            }}
-            className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border font-medium transition-colors whitespace-nowrap min-h-[36px] ${
-              effectiveKeyHighlights
-                ? 'border-blue-600 bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300'
-                : 'border-[#E4E7EC] dark:border-[#222938] text-slate-500'
-            }`}
+            onClick={cancelFlowStart}
+            data-testid="flow-cancel-armed"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-amber-300 dark:border-amber-700 bg-white dark:bg-[#131822] px-3.5 py-2 text-xs font-medium text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap min-h-[40px]"
           >
-            Key Hints {effectiveKeyHighlights ? 'On' : 'Off'}
-          </button>
-
-          <button
-            type="button"
-            aria-pressed={showNoteNames}
-            onClick={() => setShowNoteNames((v) => !v)}
-            className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border font-medium transition-colors whitespace-nowrap min-h-[36px] ${
-              showNoteNames
-                ? 'border-slate-400 dark:border-slate-600 bg-white dark:bg-[#131822] text-slate-900 dark:text-slate-100'
-                : 'border-[#E4E7EC] dark:border-[#222938] text-slate-500'
-            }`}
-          >
-            <Eye className="w-3.5 h-3.5" aria-hidden="true" />
-            Labels
-          </button>
-
-          <button
-            type="button"
-            aria-pressed={showFingerings}
-            onClick={() => setShowFingerings((v) => !v)}
-            className={`px-3 py-1.5 rounded-lg border font-medium transition-colors whitespace-nowrap min-h-[36px] ${
-              showFingerings
-                ? 'border-slate-400 dark:border-slate-600 bg-white dark:bg-[#131822] text-slate-900 dark:text-slate-100'
-                : 'border-[#E4E7EC] dark:border-[#222938] text-slate-500'
-            }`}
-          >
-            Fingers
-          </button>
-
-          <button
-            type="button"
-            aria-pressed={showQwerty}
-            onClick={() => setShowQwerty((v) => !v)}
-            className={`hidden md:inline-flex px-3 py-1.5 rounded-lg border font-medium transition-colors whitespace-nowrap min-h-[36px] ${
-              showQwerty
-                ? 'border-slate-400 dark:border-slate-600 bg-white dark:bg-[#131822] text-slate-900 dark:text-slate-100'
-                : 'border-[#E4E7EC] dark:border-[#222938] text-slate-500'
-            }`}
-          >
-            QWERTY
+            <X className="w-3.5 h-3.5" aria-hidden="true" />
+            Cancel Arm
           </button>
         </div>
-      </div>
+      )}
 
       {/* Primary Visual Stage: Sheet Music, Beat Sheet, Falling Notes Waterfall, or Split */}
       {(visualMode === 'staff' || visualMode === 'split') && (
@@ -803,127 +703,24 @@ export const PracticeWorkspace: React.FC<PracticeWorkspaceProps> = ({
         />
       </div>
 
-      {/* Completion Summary Card */}
       {completedSummary && (
-        <div className="rounded-2xl border border-emerald-300 dark:border-emerald-800 bg-emerald-50/60 dark:bg-emerald-950/25 p-5 space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div className="flex items-start gap-3">
-              <CheckCircle2 className="w-5 h-5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
-              <div>
-                <h2 className="text-base font-display font-semibold text-slate-900 dark:text-slate-100">
-                  Session Saved · {completedSummary.accuracyPct}% Accuracy
-                  {completedSummary.performanceReport
-                    ? ` · ${completedSummary.performanceReport.progressionLabel}`
-                    : ''}
-                </h2>
-                <p className="mt-1 text-xs text-slate-600 dark:text-slate-300 tabular-nums">
-                  Perfect: {completedSummary.perfectCount} · Early: {completedSummary.earlyCount} · Late:{' '}
-                  {completedSummary.lateCount} · Missed: {completedSummary.missCount} · Streak:{' '}
-                  {completedSummary.maxStreak}
-                  {completedSummary.sustainEventCount
-                    ? ` · Pedal events: ${completedSummary.sustainEventCount}`
-                    : ''}
-                </p>
-              </div>
-            </div>
+        <PracticeCompletionCard
+          completedSummary={completedSummary}
+          lastSkillFeedback={lastSkillFeedback}
+          skillEvidenceTitle="Skill evidence update"
+          onResetSession={resetSession}
+        />
+      )}
 
-            <button
-              type="button"
-              onClick={resetSession}
-              className="inline-flex items-center justify-center gap-2 rounded-lg bg-slate-900 dark:bg-slate-100 px-4 py-2.5 text-xs font-medium text-white dark:text-slate-900 hover:opacity-90 transition-opacity whitespace-nowrap shrink-0 min-h-[44px]"
-            >
-              <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
-              Practice Again
-            </button>
-          </div>
-
-          {completedSummary.performanceReport && (
-            <div className="pt-3 border-t border-emerald-200/80 dark:border-emerald-800/60 space-y-3">
-              {completedSummary.performanceReport.summaryObservations.length > 0 && (
-                <div className="text-xs text-slate-800 dark:text-slate-200 space-y-1">
-                  {completedSummary.performanceReport.summaryObservations.map((obs, idx) => (
-                    <p key={idx}>{obs}</p>
-                  ))}
-                </div>
-              )}
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
-                {completedSummary.performanceReport.dimensions.map((dim) => {
-                  const availabilityLabel =
-                    dim.availability === 'unavailable'
-                      ? 'Unavailable'
-                      : dim.availability === 'estimated'
-                        ? 'Estimated'
-                        : 'Measured';
-                  return (
-                    <div
-                      key={dim.dimension}
-                      className="rounded-xl border border-[#E4E7EC] dark:border-[#222938] bg-white/90 dark:bg-[#131822]/90 p-3 text-xs space-y-1"
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-medium text-slate-900 dark:text-slate-100 truncate">
-                          {dim.label ?? dim.dimension}
-                        </span>
-                        <span className="font-mono tabular-nums font-semibold text-slate-800 dark:text-slate-200">
-                          {dim.availability === 'unavailable' || dim.score === undefined
-                            ? '—'
-                            : `${Math.round(dim.score * 100)}%`}
-                        </span>
-                      </div>
-                      <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                        {availabilityLabel}
-                        {dim.detail ? ` · ${dim.detail}` : ''}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-
-          {lastSkillFeedback && (
-            <div className="pt-3 border-t border-emerald-200/80 dark:border-emerald-800/60 space-y-2 text-xs">
-              <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <span className="font-semibold text-slate-900 dark:text-slate-100">
-                  Skill evidence update
-                </span>
-                <span className="text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
-                  {lastSkillFeedback.scopeLabel} · {lastSkillFeedback.evaluatedNoteCount} notes
-                </span>
-              </div>
-              <p className="text-slate-700 dark:text-slate-200 leading-relaxed">
-                {lastSkillFeedback.overallNote}
-              </p>
-              {lastSkillFeedback.decisions.length > 0 && (
-                <ul className="space-y-1 text-[11px] text-slate-600 dark:text-slate-300">
-                  {lastSkillFeedback.decisions.map((d) => (
-                    <li key={d.skillId} className="leading-relaxed">
-                      <span className="font-medium text-slate-800 dark:text-slate-100">
-                        {d.skillTitle}
-                      </span>
-                      {' · '}
-                      <span
-                        className={
-                          d.accepted
-                            ? 'font-medium text-emerald-700 dark:text-emerald-300'
-                            : 'text-slate-500 dark:text-slate-400'
-                        }
-                      >
-                        {d.accepted
-                          ? d.assistanceMode === 'guided'
-                            ? 'Recorded (guided)'
-                            : 'Recorded'
-                          : 'Not updated'}
-                      </span>
-                      {' — '}
-                      <span>{d.reason}</span>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
-          )}
-        </div>
+      {showMobileContinuousDock && onOpenNavigationSettings && (
+        <ContinuousPracticeDock
+          mode="repertoire"
+          canGoPrevious={false}
+          onRepeat={resetSession}
+          transport={transportState}
+          onBackToPlan={onBackToPlan}
+          onOpenControls={onOpenNavigationSettings}
+        />
       )}
     </div>
   );

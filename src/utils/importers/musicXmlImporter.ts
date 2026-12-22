@@ -33,7 +33,63 @@ function decodeXmlEntities(text: string): string {
     .replace(/&amp;/g, '&');
 }
 
-function domElementToXmlNode(el: Element): XmlNode {
+const MAX_XML_DEPTH = 64;
+const MAX_XML_NODES = 100_000;
+
+function hasInternalDtdSubset(xmlWithoutComments: string): boolean {
+  const doctypeRe = /<!DOCTYPE\b/gi;
+  let match: RegExpExecArray | null;
+  while ((match = doctypeRe.exec(xmlWithoutComments)) !== null) {
+    let inQuote: '"' | "'" | null = null;
+    let closed = false;
+    for (let i = match.index + match[0].length; i < xmlWithoutComments.length; i++) {
+      const ch = xmlWithoutComments[i];
+      if (inQuote) {
+        if (ch === inQuote) inQuote = null;
+        continue;
+      }
+      if (ch === '"' || ch === "'") {
+        inQuote = ch;
+        continue;
+      }
+      if (ch === '[') {
+        return true;
+      }
+      if (ch === '>') {
+        closed = true;
+        break;
+      }
+    }
+    if (!closed) {
+      throw new Error('Invalid XML syntax. Please verify the MusicXML file.');
+    }
+  }
+  return false;
+}
+
+function assertSafeXmlInput(xmlText: string): void {
+  const withoutComments = xmlText.replace(/<!--[\s\S]*?-->/g, '');
+  if (/<!ENTITY/i.test(withoutComments)) {
+    throw new Error('Unsafe XML rejected: entity declarations are not allowed.');
+  }
+  if (hasInternalDtdSubset(withoutComments)) {
+    throw new Error('Unsafe XML rejected: internal DTD subsets are not allowed.');
+  }
+}
+
+function domElementToXmlNode(
+  el: Element,
+  depth = 1,
+  state: { nodeCount: number } = { nodeCount: 0 }
+): XmlNode {
+  if (depth > MAX_XML_DEPTH) {
+    throw new Error(`XML nesting exceeds maximum allowed depth of ${MAX_XML_DEPTH}.`);
+  }
+  state.nodeCount += 1;
+  if (state.nodeCount > MAX_XML_NODES) {
+    throw new Error(`XML document exceeds maximum allowed node count of ${MAX_XML_NODES}.`);
+  }
+
   const attrs: Record<string, string> = {};
   for (let i = 0; i < el.attributes.length; i++) {
     const a = el.attributes[i];
@@ -44,7 +100,7 @@ function domElementToXmlNode(el: Element): XmlNode {
   for (let i = 0; i < el.childNodes.length; i++) {
     const child = el.childNodes[i];
     if (child.nodeType === 1) {
-      children.push(domElementToXmlNode(child as Element));
+      children.push(domElementToXmlNode(child as Element, depth + 1, state));
     } else if (child.nodeType === 3 || child.nodeType === 4) {
       directText += child.textContent ?? '';
     }
@@ -76,6 +132,7 @@ function parseXmlFallback(xmlText: string): XmlNode {
 
   const rootWrapper: XmlNode = { tagName: '__root__', attrs: {}, text: '', children: [] };
   const stack: XmlNode[] = [rootWrapper];
+  let nodeCount = 0;
   const tokenRegex = /<!\[CDATA\[([\s\S]*?)\]\]>|<([^>]+)>|([^<]+)/g;
   let match: RegExpExecArray | null;
 
@@ -99,6 +156,14 @@ function parseXmlFallback(xmlText: string): XmlNode {
         const spaceIdx = cleanTag.search(/\s/);
         const tagName = (spaceIdx === -1 ? cleanTag : cleanTag.slice(0, spaceIdx)).toLowerCase();
         const attrStr = spaceIdx === -1 ? '' : cleanTag.slice(spaceIdx + 1);
+        const depth = stack.length;
+        if (depth > MAX_XML_DEPTH) {
+          throw new Error(`XML nesting exceeds maximum allowed depth of ${MAX_XML_DEPTH}.`);
+        }
+        nodeCount += 1;
+        if (nodeCount > MAX_XML_NODES) {
+          throw new Error(`XML document exceeds maximum allowed node count of ${MAX_XML_NODES}.`);
+        }
         const node: XmlNode = {
           tagName,
           attrs: parseXmlAttributes(attrStr),
@@ -125,6 +190,7 @@ function parseXmlFallback(xmlText: string): XmlNode {
 }
 
 export function parseXmlRoot(xmlText: string): XmlNode {
+  assertSafeXmlInput(xmlText);
   if (typeof DOMParser !== 'undefined') {
     const parser = new DOMParser();
     const doc = parser.parseFromString(xmlText, 'text/xml');

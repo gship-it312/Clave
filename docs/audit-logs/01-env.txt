@@ -1,0 +1,26 @@
+=== TIMESTAMP ===
+2026-12-22T15:39:06Z
+
+=== node -v ===
+v22.24.0
+
+=== npm -v ===
+10.9.9
+
+=== java -version ===
+java: not found
+
+=== uname -a ===
+Linux localhost 4.19.0-gvisor #1 SMP Sun Jan 10 15:06:54 PST 2016 x86_64 GNU/Linux
+
+=== Android SDK Check ===
+ANDROID_HOME=<unset>
+ANDROID_HOME exists: NO
+ANDROID_SDK_ROOT=<unset>
+ANDROID_SDK_ROOT exists: NO
+
+=== git available ===
+git version 2.34.1
+
+=== whoami / id ===
+uid=0(root) gid=0(root) groups=0(root)

@@ -24,6 +24,8 @@ interface RecognitionAndKeyboardExerciseViewProps {
   onSelectRecognitionChoice: (choice: string) => void;
 }
 
+const EMPTY_MIDI_SET = new Set<number>();
+
 export const RecognitionAndKeyboardExerciseView: React.FC<RecognitionAndKeyboardExerciseViewProps> = ({
   exercise,
   singleNotePiece,
@@ -41,6 +43,17 @@ export const RecognitionAndKeyboardExerciseView: React.FC<RecognitionAndKeyboard
   onSelectRecognitionChoice,
 }) => {
   const isSolved = Boolean(completedOutcome?.completed);
+  const recognitionPromptMidi =
+    exercise.answerPayload.kind === 'note-recognition' &&
+    exercise.answerPayload.variant === 'key-to-name'
+      ? exercise.answerPayload.promptMidi
+      : null;
+
+  const recognitionTargetMidis = React.useMemo(
+    () => (recognitionPromptMidi !== null ? new Set([recognitionPromptMidi]) : EMPTY_MIDI_SET),
+    [recognitionPromptMidi]
+  );
+
   if (exercise.answerPayload.kind === 'note-recognition') {
     const payload = exercise.answerPayload;
     const showKeyToNameStaffFallback =
@@ -83,15 +96,15 @@ export const RecognitionAndKeyboardExerciseView: React.FC<RecognitionAndKeyboard
 
         {(payload.variant === 'staff-to-key' || payload.variant === 'key-to-name') && (
           <div className="space-y-2">
-            <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
-              <span>
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
+              <span className="min-w-0">
                 {payload.variant === 'key-to-name'
                   ? showKeyToNameStaffFallback
                     ? 'Sight-reading mode (key highlights off): read the note on the staff above and choose its note name'
                     : 'Highlighted key on the keyboard'
                   : 'Play the matching key on the keyboard or USB MIDI'}
               </span>
-              <div className="flex items-center gap-1">
+              <div className="flex items-center gap-1 shrink-0">
                 <button
                   type="button"
                   onClick={onShiftOctaveDown}
@@ -117,9 +130,7 @@ export const RecognitionAndKeyboardExerciseView: React.FC<RecognitionAndKeyboard
             <PianoKeyboard
               startMidi={kbStartMidi}
               endMidi={kbEndMidi}
-              targetMidiNotes={
-                payload.variant === 'key-to-name' ? new Set([payload.promptMidi]) : new Set()
-              }
+              targetMidiNotes={recognitionTargetMidis}
               showTargetHighlights={isSolved || showKeyHighlights}
               activeMidiNotes={activeMidiNotes}
               wrongMidiNotes={wrongMidis}

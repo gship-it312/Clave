@@ -30,6 +30,7 @@ import { ExercisePayloadBody } from './exerciseRunner/ExercisePayloadBody';
 import { makeAttemptSummary } from './exerciseRunner/makeAttemptSummary';
 import { useChoiceAndBuildHandlers } from './exerciseRunner/useChoiceAndBuildHandlers';
 import { useNoteRoutingEffect } from './exerciseRunner/useNoteRoutingEffect';
+import type { PracticeTransportState } from '../learning/practiceNavigation';
 
 interface ExerciseRunnerProps {
   exercise: GeneratedExercise;
@@ -52,11 +53,18 @@ interface ExerciseRunnerProps {
   onSessionComplete: (record: PracticeSessionRecord) => void;
   onOpenLibrary: () => void;
   onNextExercise?: () => void;
+  canGoPrevious?: boolean;
+  onPreviousExercise?: () => void;
   onRegenerateVariation?: () => void;
   onSkipExercise?: () => void;
   onEndBlock?: () => void;
   hintsDefaultOn?: boolean;
   keyHighlightsDefaultOn?: boolean;
+  compactMobileLayout?: boolean;
+  initialCompletedOutcome?: ExerciseEvaluationOutcome | null;
+  initialAttemptRecorded?: boolean;
+  onTransportStateChange?: (state: PracticeTransportState | null) => void;
+  onRegisterRunnerActions?: (actions: { repeat: () => void } | null) => void;
   registerSustainConsumer?: (handler: (ev: SustainChangeEvent) => void) => () => void;
   midiDeviceConnected?: boolean;
   onSaveCreativeArtifact?: (
@@ -80,11 +88,18 @@ export const ExerciseRunner: React.FC<ExerciseRunnerProps> = ({
   onSessionComplete,
   onOpenLibrary,
   onNextExercise,
+  canGoPrevious = false,
+  onPreviousExercise,
   onRegenerateVariation,
   onSkipExercise,
   onEndBlock,
   hintsDefaultOn = false,
   keyHighlightsDefaultOn = true,
+  compactMobileLayout = false,
+  initialCompletedOutcome = null,
+  initialAttemptRecorded = false,
+  onTransportStateChange,
+  onRegisterRunnerActions,
   registerSustainConsumer,
   midiDeviceConnected = false,
   onSaveCreativeArtifact,
@@ -95,12 +110,23 @@ export const ExerciseRunner: React.FC<ExerciseRunnerProps> = ({
   const [usedHint, setUsedHint] = useState(hintsDefaultOn);
   const [showKeyHighlights, setShowKeyHighlights] = useState(keyHighlightsDefaultOn);
   const [showReason, setShowReason] = useState(true);
-  const [feedback, setFeedback] = useState<string>(exercise.instructions);
-  const [feedbackTone, setFeedbackTone] = useState<'neutral' | 'success' | 'warn' | 'error'>('neutral');
-  const [completedOutcome, setCompletedOutcome] = useState<ExerciseEvaluationOutcome | null>(null);
-  const [recordedAlready, setRecordedAlready] = useState(false);
+  const [feedback, setFeedback] = useState<string>(
+    initialCompletedOutcome?.feedback ?? exercise.instructions
+  );
+  const [feedbackTone, setFeedbackTone] = useState<'neutral' | 'success' | 'warn' | 'error'>(
+    initialCompletedOutcome
+      ? initialCompletedOutcome.correct
+        ? 'success'
+        : 'warn'
+      : 'neutral'
+  );
+  const [completedOutcome, setCompletedOutcome] = useState<ExerciseEvaluationOutcome | null>(
+    initialCompletedOutcome
+  );
+  const [recordedAlready, setRecordedAlready] = useState(initialAttemptRecorded);
   const [attemptIteration, setAttemptIteration] = useState(0);
   const attemptIterationRef = useRef(0);
+  const [workspaceTransport, setWorkspaceTransport] = useState<PracticeTransportState | null>(null);
 
   const startedAtRef = useRef<number>(Date.now());
   const mistakesRef = useRef<SkillErrorCategory[]>([]);
@@ -181,7 +207,21 @@ export const ExerciseRunner: React.FC<ExerciseRunnerProps> = ({
     }
   }, []);
 
+  const prevExerciseIdRef = useRef<string>(exercise.id);
+  const initialOutcomeRef = useRef<ExerciseEvaluationOutcome | null>(initialCompletedOutcome);
+  const initialRecordedRef = useRef<boolean>(initialAttemptRecorded);
+  initialOutcomeRef.current = initialCompletedOutcome;
+  initialRecordedRef.current = initialAttemptRecorded;
+
   useEffect(() => {
+    const isNewExercise = prevExerciseIdRef.current !== exercise.id;
+    prevExerciseIdRef.current = exercise.id;
+    if (!isNewExercise) {
+      setShowHint(hintsDefaultOn);
+      setShowKeyHighlights(keyHighlightsDefaultOn);
+      return;
+    }
+
     stopRhythmTimers();
     stopPedalingTimer();
     startedAtRef.current = Date.now();
@@ -189,10 +229,13 @@ export const ExerciseRunner: React.FC<ExerciseRunnerProps> = ({
     setShowHint(hintsDefaultOn);
     setUsedHint(hintsDefaultOn);
     setShowKeyHighlights(keyHighlightsDefaultOn);
-    setFeedback(exercise.instructions);
-    setFeedbackTone('neutral');
-    setCompletedOutcome(null);
-    setRecordedAlready(false);
+    const restoredOutcome = initialOutcomeRef.current;
+    setFeedback(restoredOutcome?.feedback ?? exercise.instructions);
+    setFeedbackTone(
+      restoredOutcome ? (restoredOutcome.correct ? 'success' : 'warn') : 'neutral'
+    );
+    setCompletedOutcome(restoredOutcome);
+    setRecordedAlready(Boolean(initialRecordedRef.current));
     setAttemptIteration(0);
     attemptIterationRef.current = 0;
     setFoundMidis(new Set());
@@ -235,6 +278,7 @@ export const ExerciseRunner: React.FC<ExerciseRunnerProps> = ({
     setCreativeActiveSection('A');
     creativeActiveSectionRef.current = 'A';
     creativeBaseOnsetRef.current = null;
+    setWorkspaceTransport(null);
 
     if (exercise.answerPayload.kind === 'keyboard-finding') {
       const minExpected = Math.min(...exercise.answerPayload.expectedMidis);
@@ -653,9 +697,12 @@ export const ExerciseRunner: React.FC<ExerciseRunnerProps> = ({
     };
   }, [exercise, pedalingPhase, registerSustainConsumer, stopPedalingTimer]);
 
-  const handleRepeat = () => {
+  const handleRepeat = useCallback(() => {
     stopRhythmTimers();
     stopPedalingTimer();
+    if (workspaceTransport?.repeat) {
+      workspaceTransport.repeat();
+    }
     if (completedOutcome?.completed) {
       const nextIter = attemptIterationRef.current + 1;
       attemptIterationRef.current = nextIter;
@@ -688,7 +735,89 @@ export const ExerciseRunner: React.FC<ExerciseRunnerProps> = ({
     setCreativeActiveSection('A');
     creativeActiveSectionRef.current = 'A';
     creativeBaseOnsetRef.current = null;
-  };
+  }, [stopRhythmTimers, stopPedalingTimer, workspaceTransport, completedOutcome?.completed, exercise.instructions]);
+
+  useEffect(() => {
+    if (!onRegisterRunnerActions) return;
+    onRegisterRunnerActions({ repeat: handleRepeat });
+    return () => {
+      onRegisterRunnerActions(null);
+    };
+  }, [onRegisterRunnerActions, handleRepeat]);
+
+  const effectiveTransportState = useMemo<PracticeTransportState>(() => {
+    if (delegatesToPracticeWorkspace && workspaceTransport) {
+      return {
+        ...workspaceTransport,
+        repeat: handleRepeat,
+      };
+    }
+    if (exercise.answerPayload.kind === 'rhythm') {
+      if (exercise.answerPayload.mode === 'tap') {
+        const isRunning = rhythmPhase === 'tapping' || rhythmPhase === 'count-in';
+        return {
+          hasPlayPause: true,
+          isPlaying: isRunning,
+          playPauseLabel: isRunning ? 'Pause' : rhythmPhase === 'paused' ? 'Resume' : 'Start',
+          togglePlayPause: isRunning
+            ? () => {
+                stopRhythmTimers();
+                setRhythmPhase('paused');
+              }
+            : startRhythmTap,
+          repeat: handleRepeat,
+        };
+      }
+      if (exercise.answerPayload.identifyVariant !== 'identify-symbol') {
+        return {
+          hasPlayPause: true,
+          isPlaying: false,
+          playPauseLabel: 'Hear',
+          togglePlayPause: playRhythmPreview,
+          repeat: handleRepeat,
+        };
+      }
+    }
+    if (exercise.answerPayload.kind === 'pedaling') {
+      const isRunning = pedalingPhase === 'active';
+      return {
+        hasPlayPause: true,
+        isPlaying: isRunning,
+        playPauseLabel: isRunning ? 'Stop' : 'Start',
+        togglePlayPause: isRunning ? cancelPedaling : startPedaling,
+        repeat: handleRepeat,
+      };
+    }
+    return {
+      hasPlayPause: false,
+      isPlaying: false,
+      playPauseLabel: 'Play',
+      repeat: handleRepeat,
+    };
+  }, [
+    delegatesToPracticeWorkspace,
+    workspaceTransport,
+    exercise.answerPayload,
+    rhythmPhase,
+    pedalingPhase,
+    stopRhythmTimers,
+    startRhythmTap,
+    playRhythmPreview,
+    cancelPedaling,
+    startPedaling,
+    handleRepeat,
+  ]);
+
+  useEffect(() => {
+    if (!onTransportStateChange) return;
+    onTransportStateChange(effectiveTransportState);
+  }, [onTransportStateChange, effectiveTransportState]);
+
+  useEffect(() => {
+    return () => {
+      onTransportStateChange?.(null);
+    };
+  }, [onTransportStateChange]);
 
   const kbStartMidi = kbStartOctave * 12 + 12;
   const kbEndMidi = Math.min(96, kbStartMidi + 24);
@@ -701,12 +830,17 @@ export const ExerciseRunner: React.FC<ExerciseRunnerProps> = ({
   const measuredTargets = useMemo(() => resolveMeasuredTargetsSummary(exercise), [exercise]);
   const equivalentInputGuide = useMemo(() => resolveEquivalentInputGuide(exercise), [exercise]);
 
-  const outcomeDimensions =
-    completedOutcome?.performanceReport?.dimensions ?? completedOutcome?.dimensionResults ?? [];
-  const outcomeObservations = useMemo<string[]>(() => {
-    const raw = completedOutcome?.performanceReport?.summaryObservations ?? [];
-    return raw.slice(0, 2);
-  }, [completedOutcome]);
+  const outcomeDimensions = useMemo(() => completedOutcome?.performanceReport?.dimensions ?? completedOutcome?.dimensionResults ?? [], [completedOutcome]);
+  const outcomeObservations = useMemo<string[]>(() => (completedOutcome?.performanceReport?.summaryObservations ?? []).slice(0, 2), [completedOutcome]);
+  const handleToggleReason = useCallback(() => setShowReason((v) => !v), []);
+  const handleToggleKeyHighlights = useCallback(() => setShowKeyHighlights((prev) => !prev), []);
+  const handleShiftOctaveDown = useCallback(() => setKbStartOctave((o) => Math.max(1, o - 1)), []);
+  const handleShiftOctaveUp = useCallback(() => setKbStartOctave((o) => Math.min(5, o + 1)), []);
+  const handleToggleRhythmLabels = useCallback(() => setShowRhythmLabels((v) => !v), []);
+  const handleToggleRhythmBeats = useCallback(() => setShowRhythmBeats((v) => !v), []);
+  const handleToggleMetronome = useCallback(() => setMetronomeOn((v) => !v), []);
+  const handlePauseRhythmTap = useCallback(() => { stopRhythmTimers(); setRhythmPhase('paused'); }, [stopRhythmTimers]);
+  const handleFinishRhythmTap = useCallback(() => finishRhythmTap([...tapTimestampsRef.current]), [finishRhythmTap]);
 
   return (
     <div className="space-y-4">
@@ -718,11 +852,11 @@ export const ExerciseRunner: React.FC<ExerciseRunnerProps> = ({
         equivalentInputGuide={equivalentInputGuide}
         recommendationReason={recommendationReason}
         showReason={showReason}
-        onToggleReason={() => setShowReason((v) => !v)}
+        onToggleReason={handleToggleReason}
         showHint={showHint}
         onToggleHint={handleToggleHint}
         showKeyHighlights={showKeyHighlights}
-        onToggleKeyHighlights={() => setShowKeyHighlights((prev) => !prev)}
+        onToggleKeyHighlights={handleToggleKeyHighlights}
         onRepeat={handleRepeat}
         onRegenerateVariation={onRegenerateVariation}
         onSkipExercise={onSkipExercise}
@@ -732,6 +866,9 @@ export const ExerciseRunner: React.FC<ExerciseRunnerProps> = ({
         feedbackTone={feedbackTone}
         completedOutcome={completedOutcome}
         onNextExercise={onNextExercise}
+        canGoPrevious={canGoPrevious}
+        onPreviousExercise={onPreviousExercise}
+        compactMobileLayout={compactMobileLayout}
         outcomeDimensions={outcomeDimensions}
         outcomeObservations={outcomeObservations}
       />
@@ -750,6 +887,7 @@ export const ExerciseRunner: React.FC<ExerciseRunnerProps> = ({
         onSessionComplete={onSessionComplete}
         onOpenLibrary={onOpenLibrary}
         onNextExercise={onNextExercise}
+        onTransportStateChange={setWorkspaceTransport}
         onExcerptExposed={onExcerptExposed}
         onSaveCreativeArtifact={onSaveCreativeArtifact}
         midiDeviceConnected={midiDeviceConnected}
@@ -761,14 +899,14 @@ export const ExerciseRunner: React.FC<ExerciseRunnerProps> = ({
         playedMelodyMidis={playedMelodyMidis}
         kbStartMidi={kbStartMidi}
         kbEndMidi={kbEndMidi}
-        onShiftOctaveDown={() => setKbStartOctave((o) => Math.max(1, o - 1))}
-        onShiftOctaveUp={() => setKbStartOctave((o) => Math.min(5, o + 1))}
+        onShiftOctaveDown={handleShiftOctaveDown}
+        onShiftOctaveUp={handleShiftOctaveUp}
         attemptIteration={attemptIteration}
         rhythmEvents={rhythmEvents}
         showRhythmLabels={showRhythmLabels}
-        onToggleRhythmLabels={() => setShowRhythmLabels((v) => !v)}
+        onToggleRhythmLabels={handleToggleRhythmLabels}
         showRhythmBeats={showRhythmBeats}
-        onToggleRhythmBeats={() => setShowRhythmBeats((v) => !v)}
+        onToggleRhythmBeats={handleToggleRhythmBeats}
         rhythmPhase={rhythmPhase}
         countInRemaining={countInRemaining}
         activeBeatDisplay={activeBeatDisplay}
@@ -776,15 +914,12 @@ export const ExerciseRunner: React.FC<ExerciseRunnerProps> = ({
         rhythmTempo={rhythmTempo}
         onChangeRhythmTempo={setRhythmTempo}
         metronomeOn={metronomeOn}
-        onToggleMetronome={() => setMetronomeOn((v) => !v)}
+        onToggleMetronome={handleToggleMetronome}
         rhythmResult={rhythmResult}
         onPlayRhythmPreview={playRhythmPreview}
-        onPauseRhythmTap={() => {
-          stopRhythmTimers();
-          setRhythmPhase('paused');
-        }}
+        onPauseRhythmTap={handlePauseRhythmTap}
         onStartRhythmTap={startRhythmTap}
-        onFinishRhythmTap={() => finishRhythmTap([...tapTimestampsRef.current])}
+        onFinishRhythmTap={handleFinishRhythmTap}
         onRecordTap={recordTap}
         pedalingPhase={pedalingPhase}
         pedalingBeat={pedalingBeat}

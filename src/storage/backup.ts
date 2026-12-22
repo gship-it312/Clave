@@ -1,25 +1,12 @@
 import {
   ANALYSIS_SCHEMA_VERSION,
   PREPARATION_PLAN_SCHEMA_VERSION,
-  type CompositionAnalysis,
   type PreparationPlan,
-  type PreparationPlanStep,
 } from '../compositionIntelligence/types';
-import { validateCompositionAnalysis } from '../compositionIntelligence/validation/validateAnalysis';
 import type { PersistedCompositionAnalysisEntry } from '../compositionIntelligence/storage/analysisStore';
-import {
-  MAX_ANALYSIS_CACHE_BYTES,
-  MAX_CACHED_ANALYSES,
-  measureUtf8Bytes,
-} from '../compositionIntelligence/storage/analysisStore';
-import {
-  MAX_SAVED_PREPARATION_PLANS,
-  migratePreparationPlanRecord,
-} from '../compositionIntelligence/storage/preparationPlanStore';
 import {
   PersistedLearningState,
   createEmptyLearningState,
-  normalizeLearningState,
 } from '../learning/skillTracker';
 import type { PersistedLessonProgressMap } from '../learning/curriculumTypes';
 import { Piece, PracticeSessionRecord } from '../types/music';
@@ -33,18 +20,36 @@ import {
   CUSTOM_PIECES_KEY,
   LEARNING_STATE_KEY,
   LESSON_PROGRESS_KEY,
+  LIBRARY_METADATA_KEY,
   MANAGED_STORAGE_KEYS,
-  MAX_BACKUP_TEXT_LENGTH,
   ONBOARDING_DISMISSED_KEY,
   PREPARATION_PLAN_KEY,
   REPERTOIRE_EXPOSURE_KEY,
+  SAMPLE_LIBRARY_KEY,
   SCHEMA_VERSION_KEY,
   SESSIONS_KEY,
+  TEACHER_WORKSPACE_KEY,
   THEME_KEY,
-  ThemePreference,
+  UI_ACCESSIBILITY_KEY,
   UserPreferences,
-  isRecord,
 } from './storageKeys';
+import { syncSampleBlobsWithLibrary } from '../audio/sampleBlobStore';
+import {
+  loadSampleLibraryState,
+  mergeSampleLibraryStates,
+} from './sampleLibraryStore';
+import {
+  DEFAULT_UI_ACCESSIBILITY_PREFS,
+  loadUiAccessibilityPrefs,
+} from './uiPreferencesStore';
+import {
+  loadTeacherWorkspace,
+  mergeTeacherWorkspaces,
+} from './teacherWorkspaceStore';
+import {
+  mergeLibraryMetadata,
+  readLibraryMetadataWithSafety,
+} from './libraryMetadataStore';
 import {
   getSafeStorage,
   reportBlockedWrite,
@@ -61,11 +66,6 @@ import {
   mergeLearningStates,
   mergeLessonProgressMaps,
   normalizeCompletedLessons,
-  normalizeCreativePortfolioArtifact,
-  normalizeLessonProgressMap,
-  normalizePieceRecord,
-  normalizeRepertoireExposureRecord,
-  normalizeSessionRecord,
 } from './normalizers';
 import {
   hasDismissedOnboarding,
@@ -85,197 +85,13 @@ import {
   loadSessionsWithSafety,
   readRawLessonProgressWithSafety,
 } from './collectionsStore';
-
-const VALID_STEP_KINDS = new Set([
-  'skill-drill',
-  'lesson',
-  'passage-loop',
-  'review',
-  'full-piece',
-  'custom-note',
-]);
-const VALID_STEP_STATUSES = new Set(['pending', 'done', 'skipped', 'paused']);
-const VALID_DUPLICATE_CHOICES = new Set(['unreviewed', 'keep-all', 'deduped']);
-
-function isValidPlanStep(raw: unknown): raw is PreparationPlanStep {
-  if (!isRecord(raw)) return false;
-  if (typeof raw.id !== 'string' || !raw.id.trim()) return false;
-  if (typeof raw.kind !== 'string' || !VALID_STEP_KINDS.has(raw.kind)) return false;
-  if (typeof raw.title !== 'string' || !raw.title.trim()) return false;
-  if (typeof raw.reason !== 'string') return false;
-  if (
-    raw.estimatedMinutes !== undefined &&
-    (typeof raw.estimatedMinutes !== 'number' || !Number.isFinite(raw.estimatedMinutes) || raw.estimatedMinutes <= 0)
-  ) {
-    return false;
-  }
-  if (typeof raw.status !== 'string' || !VALID_STEP_STATUSES.has(raw.status)) return false;
-  return true;
-}
-
-function normalizeBackupPlanRecord(raw: unknown): PreparationPlan | null {
-  const migrated = migratePreparationPlanRecord(raw);
-  if (!migrated) return null;
-  return migrated.steps.every(isValidPlanStep) ? migrated : null;
-}
-
-const VALID_CACHED_SOURCE_KINDS = new Set([
-  'midi',
-  'musicxml',
-  'abc',
-  'clave-score',
-  'csv',
-  'json',
-  'sequence',
-  'unknown',
-  'unspecified',
-]);
-
-function isValidAnalysisEntry(raw: unknown): raw is PersistedCompositionAnalysisEntry {
-  if (!isRecord(raw)) return false;
-  if (typeof raw.pieceId !== 'string' || !raw.pieceId.trim()) return false;
-  if (typeof raw.pieceFingerprint !== 'string' || !raw.pieceFingerprint.trim()) return false;
-  if (
-    raw.sourceKind !== undefined &&
-    (typeof raw.sourceKind !== 'string' || !VALID_CACHED_SOURCE_KINDS.has(raw.sourceKind))
-  ) {
-    return false;
-  }
-  if (raw.schemaVersion !== ANALYSIS_SCHEMA_VERSION) return false;
-  if (typeof raw.analyzerVersion !== 'string' || !raw.analyzerVersion.trim()) return false;
-  if (typeof raw.mappingVersion !== 'string' || !raw.mappingVersion.trim()) return false;
-  if (typeof raw.difficultyModelVersion !== 'string' || !raw.difficultyModelVersion.trim()) {
-    return false;
-  }
-  if (
-    typeof raw.duplicateReviewChoice !== 'string' ||
-    !VALID_DUPLICATE_CHOICES.has(raw.duplicateReviewChoice)
-  ) {
-    return false;
-  }
-  if (typeof raw.updatedAt !== 'string' || !Number.isFinite(Date.parse(raw.updatedAt))) {
-    return false;
-  }
-  if (!isRecord(raw.analysis)) return false;
-  const analysis = raw.analysis as unknown as CompositionAnalysis;
-  if (analysis.pieceId !== raw.pieceId || analysis.pieceFingerprint !== raw.pieceFingerprint) {
-    return false;
-  }
-  return validateCompositionAnalysis(analysis).valid;
-}
-
-function readStoredAnalysesMap(storage: Storage | null): {
-  entries: Record<string, PersistedCompositionAnalysisEntry>;
-  safeToModify: boolean;
-} {
-  if (!storage) return { entries: {}, safeToModify: true };
-  let raw: string | null;
-  try {
-    raw = storage.getItem(COMPOSITION_ANALYSIS_KEY);
-  } catch {
-    return { entries: {}, safeToModify: false };
-  }
-  if (!raw) return { entries: {}, safeToModify: true };
-  try {
-    const parsed = JSON.parse(raw) as unknown;
-    if (!isRecord(parsed)) return { entries: {}, safeToModify: true };
-    if (
-      typeof parsed.schemaVersion === 'number' &&
-      parsed.schemaVersion > ANALYSIS_SCHEMA_VERSION
-    ) {
-      return { entries: {}, safeToModify: false };
-    }
-    if (parsed.schemaVersion !== ANALYSIS_SCHEMA_VERSION || !isRecord(parsed.entries)) {
-      return { entries: {}, safeToModify: true };
-    }
-    const entries: Record<string, PersistedCompositionAnalysisEntry> = {};
-    for (const [k, v] of Object.entries(parsed.entries)) {
-      if (isValidAnalysisEntry(v)) {
-        entries[k] = v;
-      }
-    }
-    return { entries, safeToModify: true };
-  } catch {
-    return { entries: {}, safeToModify: true };
-  }
-}
-
-function readStoredPlansMap(storage: Storage | null): {
-  plans: Record<string, PreparationPlan>;
-  safeToModify: boolean;
-} {
-  if (!storage) return { plans: {}, safeToModify: true };
-  let raw: string | null;
-  try {
-    raw = storage.getItem(PREPARATION_PLAN_KEY);
-  } catch {
-    return { plans: {}, safeToModify: false };
-  }
-  if (!raw) return { plans: {}, safeToModify: true };
-  try {
-    const parsed = JSON.parse(raw) as unknown;
-    if (!isRecord(parsed)) return { plans: {}, safeToModify: true };
-    if (
-      typeof parsed.schemaVersion === 'number' &&
-      parsed.schemaVersion > PREPARATION_PLAN_SCHEMA_VERSION
-    ) {
-      return { plans: {}, safeToModify: false };
-    }
-    if (
-      (parsed.schemaVersion !== 1 && parsed.schemaVersion !== PREPARATION_PLAN_SCHEMA_VERSION) ||
-      !isRecord(parsed.plans)
-    ) {
-      return { plans: {}, safeToModify: true };
-    }
-    const plans: Record<string, PreparationPlan> = {};
-    for (const [k, v] of Object.entries(parsed.plans)) {
-      const normalized = normalizeBackupPlanRecord(v);
-      if (normalized) {
-        plans[k] = normalized;
-      }
-    }
-    return { plans, safeToModify: true };
-  } catch {
-    return { plans: {}, safeToModify: true };
-  }
-}
-
-function boundAnalysisEntries(
-  entries: Record<string, PersistedCompositionAnalysisEntry>
-): Record<string, PersistedCompositionAnalysisEntry> {
-  const sorted = Object.entries(entries).sort((a, b) => {
-    const ta = Date.parse(a[1].updatedAt) || 0;
-    const tb = Date.parse(b[1].updatedAt) || 0;
-    return tb - ta;
-  });
-  const bounded: Record<string, PersistedCompositionAnalysisEntry> = {};
-  for (const [k, v] of sorted.slice(0, MAX_CACHED_ANALYSES)) {
-    const nextPayload = JSON.stringify({
-      schemaVersion: ANALYSIS_SCHEMA_VERSION,
-      entries: { ...bounded, [k]: v },
-    });
-    if (measureUtf8Bytes(nextPayload) > MAX_ANALYSIS_CACHE_BYTES) {
-      break;
-    }
-    bounded[k] = v;
-  }
-  return bounded;
-}
-
-function boundPreparationPlans(
-  plans: Record<string, PreparationPlan>
-): Record<string, PreparationPlan> {
-  const sorted = Object.entries(plans).sort((a, b) => {
-    const ta = Date.parse(a[1].updatedAt) || 0;
-    const tb = Date.parse(b[1].updatedAt) || 0;
-    return tb - ta;
-  });
-  const bounded: Record<string, PreparationPlan> = {};
-  for (const [k, v] of sorted.slice(0, MAX_SAVED_PREPARATION_PLANS)) {
-    bounded[k] = v;
-  }
-  return bounded;
-}
+import {
+  boundAnalysisEntries,
+  boundPreparationPlans,
+  readStoredAnalysesMap,
+  readStoredPlansMap,
+} from './backupCompositionHelpers';
+import { parseValidatedBackupPayload } from './backupValidation';
 
 export function exportProgressJson(): string {
   const preferences = loadPreferences();
@@ -286,7 +102,26 @@ export function exportProgressJson(): string {
   const storage = getSafeStorage();
   const { entries: compositionAnalyses } = readStoredAnalysesMap(storage);
   const { plans: preparationPlans } = readStoredPlansMap(storage);
+  const { metadata: libraryMetadata } = readLibraryMetadataWithSafety(storage);
+  const sampleLibrary = loadSampleLibraryState();
+  const uiAccessibility = loadUiAccessibilityPrefs();
+  const teacherWorkspace = loadTeacherWorkspace();
   const onboardingDismissed = hasDismissedOnboarding();
+  const hasLibraryMeta =
+    libraryMetadata.favorites.length > 0 ||
+    libraryMetadata.recentPieceIds.length > 0 ||
+    Object.keys(libraryMetadata.tagsByPieceId).length > 0 ||
+    libraryMetadata.collections.length > 0;
+  const hasSampleLibrary =
+    sampleLibrary.samples.length > 0 ||
+    sampleLibrary.instruments.length > 0 ||
+    sampleLibrary.activeInstrumentId !== null;
+  const hasTeacherData =
+    teacherWorkspace.groups.length > 0 ||
+    teacherWorkspace.assignments.length > 0 ||
+    teacherWorkspace.comments.length > 0 ||
+    teacherWorkspace.students.length > 1 ||
+    teacherWorkspace.activeRole !== 'student';
 
   return JSON.stringify(
     {
@@ -317,6 +152,10 @@ export function exportProgressJson(): string {
             },
           }
         : {}),
+      ...(hasLibraryMeta ? { libraryMetadata } : {}),
+      ...(hasSampleLibrary ? { sampleLibrary } : {}),
+      uiAccessibility,
+      ...(hasTeacherData ? { teacherWorkspace } : {}),
       ...(onboardingDismissed ? { onboardingDismissed: true } : {}),
     },
     null,
@@ -342,6 +181,7 @@ export interface ImportProgressResult {
   compositionAnalysisCount: number;
   preparationPlanCount: number;
   onboardingDismissed: boolean;
+  retainedSampleIds: string[];
   mode: ImportBackupMode;
 }
 
@@ -364,244 +204,6 @@ export interface BackupImportPreview {
     compositionAnalyses: number;
     preparationPlans: number;
     hasPreferences: boolean;
-  };
-}
-
-interface ParsedBackupPayload {
-  parsed: Record<string, unknown>;
-  incomingSessions: PracticeSessionRecord[];
-  incomingPieces: Piece[];
-  incomingLessons: string[];
-  incomingTheme: ThemePreference | undefined;
-  incomingActivePieceId: string | undefined;
-  incomingOnboardingDismissed: boolean | undefined;
-  incomingLearning: PersistedLearningState;
-  incomingLessonProgress: PersistedLessonProgressMap;
-  incomingPortfolio: CreativePortfolioArtifact[];
-  incomingExposure: RepertoireExposureRecord[];
-  incomingAnalyses: Record<string, PersistedCompositionAnalysisEntry>;
-  incomingPlans: Record<string, PreparationPlan>;
-}
-
-function parseValidatedBackupPayload(jsonText: string): ParsedBackupPayload {
-  if (typeof jsonText !== 'string' || !jsonText.trim()) {
-    throw new Error('Backup file is empty.');
-  }
-  if (jsonText.length > MAX_BACKUP_TEXT_LENGTH) {
-    throw new Error('Backup file exceeds the 5 MB safety limit.');
-  }
-
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(jsonText);
-  } catch {
-    throw new Error('Invalid Clave backup JSON.');
-  }
-
-  if (!isRecord(parsed)) {
-    throw new Error('Invalid Clave backup file: expected a JSON object.');
-  }
-
-  if (parsed.version !== undefined) {
-    const ver = Number(parsed.version);
-    if (!Number.isInteger(ver) || ver < 1 || ver > CURRENT_BACKUP_VERSION) {
-      throw new Error(
-        `Unsupported Clave backup version (${String(parsed.version)}). Please update Clave to import this backup.`
-      );
-    }
-  }
-
-  const hasKnownKey =
-    'sessions' in parsed ||
-    'customPieces' in parsed ||
-    'completedLessons' in parsed ||
-    'preferences' in parsed ||
-    'learningState' in parsed ||
-    'lessonProgress' in parsed ||
-    'creativePortfolio' in parsed ||
-    'repertoireExposure' in parsed ||
-    'compositionAnalyses' in parsed ||
-    'preparationPlans' in parsed ||
-    'onboardingDismissed' in parsed;
-  if (!hasKnownKey) {
-    throw new Error('Invalid Clave backup file: missing sessions, customPieces, completedLessons, or learningState.');
-  }
-
-  const incomingSessions: PracticeSessionRecord[] = [];
-  if (parsed.sessions !== undefined) {
-    if (!Array.isArray(parsed.sessions)) {
-      throw new Error('Invalid Clave backup: "sessions" must be an array.');
-    }
-    for (let i = 0; i < parsed.sessions.length; i++) {
-      const normalized = normalizeSessionRecord(parsed.sessions[i]);
-      if (!normalized) {
-        throw new Error(`Invalid Clave backup: session entry #${i + 1} is malformed.`);
-      }
-      incomingSessions.push(normalized);
-    }
-  }
-
-  const incomingPieces: Piece[] = [];
-  if (parsed.customPieces !== undefined) {
-    if (!Array.isArray(parsed.customPieces)) {
-      throw new Error('Invalid Clave backup: "customPieces" must be an array.');
-    }
-    for (let i = 0; i < parsed.customPieces.length; i++) {
-      const normalized = normalizePieceRecord(parsed.customPieces[i]);
-      if (!normalized) {
-        throw new Error(`Invalid Clave backup: custom piece entry #${i + 1} is malformed.`);
-      }
-      incomingPieces.push(normalized);
-    }
-  }
-
-  const incomingLessons: string[] = [];
-  if (parsed.completedLessons !== undefined) {
-    if (!Array.isArray(parsed.completedLessons)) {
-      throw new Error('Invalid Clave backup: "completedLessons" must be an array.');
-    }
-    for (let i = 0; i < parsed.completedLessons.length; i++) {
-      const item = parsed.completedLessons[i];
-      if (typeof item !== 'string' || !item.trim()) {
-        throw new Error(`Invalid Clave backup: completed lesson #${i + 1} must be a non-empty string.`);
-      }
-      incomingLessons.push(item.trim());
-    }
-  }
-
-  let incomingTheme: ThemePreference | undefined;
-  let incomingActivePieceId: string | undefined;
-  if (parsed.preferences !== undefined) {
-    if (!isRecord(parsed.preferences)) {
-      throw new Error('Invalid Clave backup: "preferences" must be an object.');
-    }
-    if (parsed.preferences.theme !== undefined) {
-      if (parsed.preferences.theme !== 'light' && parsed.preferences.theme !== 'dark') {
-        throw new Error('Invalid Clave backup: preference "theme" must be "light" or "dark".');
-      }
-      incomingTheme = parsed.preferences.theme;
-    }
-    if (parsed.preferences.activePieceId !== undefined) {
-      if (
-        typeof parsed.preferences.activePieceId !== 'string' ||
-        !parsed.preferences.activePieceId.trim()
-      ) {
-        throw new Error('Invalid Clave backup: preference "activePieceId" must be a non-empty string.');
-      }
-      incomingActivePieceId = parsed.preferences.activePieceId.trim();
-    }
-  }
-
-  let incomingOnboardingDismissed: boolean | undefined;
-  if (parsed.onboardingDismissed !== undefined) {
-    if (typeof parsed.onboardingDismissed !== 'boolean') {
-      throw new Error('Invalid Clave backup: "onboardingDismissed" must be a boolean.');
-    }
-    incomingOnboardingDismissed = parsed.onboardingDismissed;
-  }
-
-  let incomingLearning = createEmptyLearningState();
-  if (parsed.learningState !== undefined) {
-    if (!isRecord(parsed.learningState)) {
-      throw new Error('Invalid Clave backup: "learningState" must be an object.');
-    }
-    incomingLearning = normalizeLearningState(parsed.learningState);
-  }
-
-  let incomingLessonProgress: PersistedLessonProgressMap = {};
-  if (parsed.lessonProgress !== undefined) {
-    if (!isRecord(parsed.lessonProgress)) {
-      throw new Error('Invalid Clave backup: "lessonProgress" must be an object.');
-    }
-    incomingLessonProgress = normalizeLessonProgressMap(parsed.lessonProgress);
-  }
-
-  const incomingPortfolio: CreativePortfolioArtifact[] = [];
-  if (parsed.creativePortfolio !== undefined) {
-    if (!Array.isArray(parsed.creativePortfolio)) {
-      throw new Error('Invalid Clave backup: "creativePortfolio" must be an array.');
-    }
-    for (let i = 0; i < parsed.creativePortfolio.length; i++) {
-      const normalized = normalizeCreativePortfolioArtifact(parsed.creativePortfolio[i]);
-      if (!normalized) {
-        throw new Error(
-          `Invalid Clave backup: creative portfolio entry #${i + 1} is malformed.`
-        );
-      }
-      incomingPortfolio.push(normalized);
-    }
-  }
-
-  const incomingExposure: RepertoireExposureRecord[] = [];
-  if (parsed.repertoireExposure !== undefined) {
-    if (!Array.isArray(parsed.repertoireExposure)) {
-      throw new Error('Invalid Clave backup: "repertoireExposure" must be an array.');
-    }
-    for (let i = 0; i < parsed.repertoireExposure.length; i++) {
-      const normalized = normalizeRepertoireExposureRecord(parsed.repertoireExposure[i]);
-      if (!normalized) {
-        throw new Error(
-          `Invalid Clave backup: repertoire exposure entry #${i + 1} is malformed.`
-        );
-      }
-      incomingExposure.push(normalized);
-    }
-  }
-
-  const incomingAnalyses: Record<string, PersistedCompositionAnalysisEntry> = {};
-  if (parsed.compositionAnalyses !== undefined) {
-    if (!isRecord(parsed.compositionAnalyses) || !isRecord(parsed.compositionAnalyses.entries)) {
-      throw new Error('Invalid Clave backup: "compositionAnalyses" must be an object with entries.');
-    }
-    if (
-      parsed.compositionAnalyses.schemaVersion !== undefined &&
-      parsed.compositionAnalyses.schemaVersion !== ANALYSIS_SCHEMA_VERSION
-    ) {
-      throw new Error('Invalid Clave backup: unsupported compositionAnalyses schema version.');
-    }
-    for (const [k, v] of Object.entries(parsed.compositionAnalyses.entries)) {
-      if (!isValidAnalysisEntry(v)) {
-        throw new Error(`Invalid Clave backup: compositionAnalyses entry "${k}" is malformed.`);
-      }
-      incomingAnalyses[k] = v;
-    }
-  }
-
-  const incomingPlans: Record<string, PreparationPlan> = {};
-  if (parsed.preparationPlans !== undefined) {
-    if (!isRecord(parsed.preparationPlans) || !isRecord(parsed.preparationPlans.plans)) {
-      throw new Error('Invalid Clave backup: "preparationPlans" must be an object with plans.');
-    }
-    if (
-      parsed.preparationPlans.schemaVersion !== undefined &&
-      parsed.preparationPlans.schemaVersion !== 1 &&
-      parsed.preparationPlans.schemaVersion !== PREPARATION_PLAN_SCHEMA_VERSION
-    ) {
-      throw new Error('Invalid Clave backup: unsupported preparationPlans schema version.');
-    }
-    for (const [k, v] of Object.entries(parsed.preparationPlans.plans)) {
-      const normalized = normalizeBackupPlanRecord(v);
-      if (!normalized) {
-        throw new Error(`Invalid Clave backup: preparationPlans entry "${k}" is malformed.`);
-      }
-      incomingPlans[k] = normalized;
-    }
-  }
-
-  return {
-    parsed,
-    incomingSessions,
-    incomingPieces,
-    incomingLessons,
-    incomingTheme,
-    incomingActivePieceId,
-    incomingOnboardingDismissed,
-    incomingLearning,
-    incomingLessonProgress,
-    incomingPortfolio,
-    incomingExposure,
-    incomingAnalyses,
-    incomingPlans,
   };
 }
 
@@ -652,11 +254,20 @@ export function importProgressJson(
     incomingExposure,
     incomingAnalyses,
     incomingPlans,
+    incomingLibraryMetadata,
+    hasIncomingLibraryMetadata,
+    incomingSampleLibrary,
+    hasIncomingSampleLibrary,
+    incomingUiAccessibility,
+    incomingTeacherWorkspace,
+    hasIncomingTeacherWorkspace,
   } = parseValidatedBackupPayload(jsonText);
 
   const storage = getSafeStorage();
   if (!storage) {
-    throw new Error('Local storage is unavailable in this browser context; backup could not be saved.');
+    throw new Error(
+      'Local storage is unavailable in this browser context; backup could not be saved.'
+    );
   }
 
   const sessionsSafety = loadSessionsWithSafety(storage);
@@ -668,6 +279,10 @@ export function importProgressJson(
   const exposureSafety = loadRepertoireExposureWithSafety(storage);
   const analysesSafety = readStoredAnalysesMap(storage);
   const plansSafety = readStoredPlansMap(storage);
+  const libraryMetaSafety = readLibraryMetadataWithSafety(storage);
+  const existingSampleLibrary = loadSampleLibraryState();
+  const existingUiAccessibility = loadUiAccessibilityPrefs();
+  const existingTeacherWorkspace = loadTeacherWorkspace();
 
   const existingSafetyChecks = [
     { key: SESSIONS_KEY, safety: sessionsSafety },
@@ -690,9 +305,13 @@ export function importProgressJson(
         : 'Existing unreadable stored data could not be preserved in quarantine; existing data was kept intact without overwriting.'
     );
   }
-  if (!analysesSafety.safeToModify || !plansSafety.safeToModify) {
+  if (
+    !analysesSafety.safeToModify ||
+    !plansSafety.safeToModify ||
+    !libraryMetaSafety.safeToModify
+  ) {
     throw new Error(
-      'Existing analysis or preparation plan data uses a newer schema version and was preserved without overwriting.'
+      'Existing analysis, preparation plan, or library metadata uses a newer schema version and was preserved without overwriting.'
     );
   }
 
@@ -768,6 +387,28 @@ export function importProgressJson(
     }
   }
   const mergedPlans = boundPreparationPlans(mergedPlansRaw);
+
+  const mergedLibraryMetadata =
+    mode === 'replace'
+      ? incomingLibraryMetadata
+      : mergeLibraryMetadata(libraryMetaSafety.metadata, incomingLibraryMetadata);
+
+  const mergedSampleLibrary =
+    mode === 'replace'
+      ? incomingSampleLibrary
+      : mergeSampleLibraryStates(existingSampleLibrary, incomingSampleLibrary);
+
+  const mergedUiAccessibility =
+    mode === 'replace'
+      ? incomingUiAccessibility ?? { ...DEFAULT_UI_ACCESSIBILITY_PREFS }
+      : incomingUiAccessibility ?? existingUiAccessibility;
+
+  const mergedTeacherWorkspace =
+    mode === 'replace'
+      ? incomingTeacherWorkspace
+      : hasIncomingTeacherWorkspace
+        ? mergeTeacherWorkspaces(existingTeacherWorkspace, incomingTeacherWorkspace)
+        : existingTeacherWorkspace;
 
   const mergedOnboardingDismissed =
     mode === 'replace'
@@ -881,6 +522,58 @@ export function importProgressJson(
       reportWriteResult(PREPARATION_PLAN_KEY, true);
     }
 
+    const hasLibraryMetaPayload =
+      hasIncomingLibraryMetadata ||
+      mergedLibraryMetadata.favorites.length > 0 ||
+      mergedLibraryMetadata.recentPieceIds.length > 0 ||
+      Object.keys(mergedLibraryMetadata.tagsByPieceId).length > 0 ||
+      mergedLibraryMetadata.collections.length > 0;
+    if (hasLibraryMetaPayload) {
+      storage.setItem(LIBRARY_METADATA_KEY, JSON.stringify(mergedLibraryMetadata));
+      reportWriteResult(LIBRARY_METADATA_KEY, true);
+    } else if (mode === 'replace') {
+      storage.removeItem(LIBRARY_METADATA_KEY);
+      reportWriteResult(LIBRARY_METADATA_KEY, true);
+    }
+
+    const hasSampleLibraryPayload =
+      hasIncomingSampleLibrary ||
+      mergedSampleLibrary.samples.length > 0 ||
+      mergedSampleLibrary.instruments.length > 0 ||
+      mergedSampleLibrary.activeInstrumentId !== null;
+    if (hasSampleLibraryPayload) {
+      storage.setItem(SAMPLE_LIBRARY_KEY, JSON.stringify(mergedSampleLibrary));
+      reportWriteResult(SAMPLE_LIBRARY_KEY, true);
+    } else if (mode === 'replace') {
+      storage.removeItem(SAMPLE_LIBRARY_KEY);
+      reportWriteResult(SAMPLE_LIBRARY_KEY, true);
+    }
+
+    if (incomingUiAccessibility !== null || mode === 'merge') {
+      if (incomingUiAccessibility !== null || storage.getItem(UI_ACCESSIBILITY_KEY) !== null) {
+        storage.setItem(UI_ACCESSIBILITY_KEY, JSON.stringify(mergedUiAccessibility));
+        reportWriteResult(UI_ACCESSIBILITY_KEY, true);
+      }
+    } else if (mode === 'replace') {
+      storage.removeItem(UI_ACCESSIBILITY_KEY);
+      reportWriteResult(UI_ACCESSIBILITY_KEY, true);
+    }
+
+    const hasTeacherPayload =
+      hasIncomingTeacherWorkspace ||
+      mergedTeacherWorkspace.groups.length > 0 ||
+      mergedTeacherWorkspace.assignments.length > 0 ||
+      mergedTeacherWorkspace.comments.length > 0 ||
+      mergedTeacherWorkspace.students.length > 1 ||
+      mergedTeacherWorkspace.activeRole !== 'student';
+    if (hasTeacherPayload) {
+      storage.setItem(TEACHER_WORKSPACE_KEY, JSON.stringify(mergedTeacherWorkspace));
+      reportWriteResult(TEACHER_WORKSPACE_KEY, true);
+    } else if (mode === 'replace') {
+      storage.removeItem(TEACHER_WORKSPACE_KEY);
+      reportWriteResult(TEACHER_WORKSPACE_KEY, true);
+    }
+
     if (mergedPrefs.activePieceId) {
       storage.setItem(ACTIVE_PIECE_KEY, mergedPrefs.activePieceId);
     } else if (mode === 'replace') {
@@ -931,6 +624,18 @@ export function importProgressJson(
     compositionAnalysisCount: Object.keys(mergedAnalyses).length,
     preparationPlanCount: Object.keys(mergedPlans).length,
     onboardingDismissed: mergedOnboardingDismissed,
+    retainedSampleIds: mergedSampleLibrary.samples.map((s) => s.id),
     mode,
   };
+}
+
+export async function importProgressBackupAndSyncBlobs(
+  jsonText: string,
+  options: ImportProgressOptions = {}
+): Promise<ImportProgressResult> {
+  const result = importProgressJson(jsonText, options);
+  if (result.mode === 'replace') {
+    await syncSampleBlobsWithLibrary(result.retainedSampleIds);
+  }
+  return result;
 }

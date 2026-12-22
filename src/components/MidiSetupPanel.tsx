@@ -11,6 +11,9 @@ import type {
 import { midiToNoteName } from '../utils/musicTheory';
 import { MidiStatus } from '../midi/useWebMidi';
 import { exportJsonFile } from '../utils/downloadBackup';
+import { SampleManagerPanel } from './SampleManagerPanel';
+import type { ActiveLocaleCode } from '../i18n';
+import { MicrophoneAnalysisPanel } from './MicrophoneAnalysisPanel';
 
 interface MidiSetupPanelProps {
   status: MidiStatus;
@@ -34,6 +37,7 @@ interface MidiSetupPanelProps {
   onClearDiagnostics?: () => void;
   onBuildDiagnosticSnapshot?: () => MidiDiagnosticSnapshot;
   onConnectMidi: () => void;
+  locale?: ActiveLocaleCode;
 }
 
 const SUSTAIN_THRESHOLD_PRESETS = [32, 64, 96] as const;
@@ -60,6 +64,7 @@ export const MidiSetupPanel: React.FC<MidiSetupPanelProps> = ({
   onClearDiagnostics,
   onBuildDiagnosticSnapshot,
   onConnectMidi,
+  locale = 'en',
 }) => {
   const [showDiagnostics, setShowDiagnostics] = useState<boolean>(true);
   const [exportStatusMessage, setExportStatusMessage] = useState<string | null>(null);
@@ -527,6 +532,9 @@ export const MidiSetupPanel: React.FC<MidiSetupPanelProps> = ({
           </div>
         )}
       </div>
+
+      <SampleManagerPanel />
+      <MicrophoneAnalysisPanel locale={locale} />
     </div>
   );
 };

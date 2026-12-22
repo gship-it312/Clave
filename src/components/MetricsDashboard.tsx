@@ -26,6 +26,8 @@ import {
   getLocalDiagnostics,
   subscribeLocalDiagnostics,
 } from '../utils/localDiagnostics';
+import { StatisticalAnalyticsSection } from './StatisticalAnalyticsSection';
+import { TeacherModePanel } from './TeacherModePanel';
 
 interface MetricsDashboardProps {
   sessions: PracticeSessionRecord[];
@@ -317,7 +319,7 @@ export const MetricsDashboard: React.FC<MetricsDashboardProps> = ({
             Performance Metrics
           </h1>
           <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-            Offline analytics computed locally from your MIDI and touch practice sessions. Export/Import saves, merges, or replaces sessions, custom pieces, lessons, creative portfolio, composition analyses, preparation plans, preferences, and adaptive skill evidence as local JSON.
+            Offline analytics computed locally from your MIDI and touch practice sessions. Export or import sessions, custom pieces, lessons, creative portfolio, composition analyses, preparation plans, preferences, and adaptive skill evidence as local JSON. Backups store sample-library metadata (not binary audio files). Use .clavepack export in Samples &amp; Instruments to transfer binary audio files.
           </p>
         </div>
 
@@ -431,7 +433,7 @@ export const MetricsDashboard: React.FC<MetricsDashboardProps> = ({
               {pendingReplaceImport.preview.incoming.completedLessons} completed lessons,{' '}
               {pendingReplaceImport.preview.incoming.creativePortfolio} creative studies,{' '}
               {pendingReplaceImport.preview.incoming.compositionAnalyses} analyses,{' '}
-              {pendingReplaceImport.preview.incoming.preparationPlans} preparation plans.
+              {pendingReplaceImport.preview.incoming.preparationPlans} preparation plans. Unused local sample audio blobs from replaced instruments will also be removed, and JSON backups do not embed binary audio files.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -989,6 +991,16 @@ export const MetricsDashboard: React.FC<MetricsDashboardProps> = ({
           </ul>
         )}
       </div>
+
+      <StatisticalAnalyticsSection
+        sessions={sessions}
+        attemptSummaries={attemptSummaries ?? []}
+      />
+
+      <TeacherModePanel
+        sessions={sessions}
+        attemptSummaries={attemptSummaries ?? []}
+      />
     </div>
   );
 };

@@ -1,0 +1,64 @@
+=== COMMAND: npm audit ===
+=== TIMESTAMP: 2026-12-22T15:50:09Z ===
+# npm audit report
+
+cross-spawn  7.0.0 - 7.1.0
+Severity: critical
+cross-spawn: Command injection on Windows when spawning batch files - https://github.com/advisories/GHSA-ghv9-86vm-4v8m
+cross-spawn: Argument injection on Windows via backslashes before a double quote - https://github.com/advisories/GHSA-m6qr-m48x-3xhh
+cross-spawn: Command injection on Windows when the command is not a plain program name or path - https://github.com/advisories/GHSA-w3gc-668g-rf8f
+fix available via `npm audit fix`
+node_modules/cross-spawn
+
+glob  9.0.0 - 13.0.7
+Severity: moderate
+Glob: AbortSignal cancellation bypass allows post-timeout filesystem traversal - https://github.com/advisories/GHSA-3g3m-2fjr-6pw4
+Depends on vulnerable versions of minimatch
+fix available via `npm audit fix --force`
+Will install vite-plugin-pwa@1.1.0, which is a breaking change
+node_modules/glob
+  workbox-build  >=7.4.0
+  Depends on vulnerable versions of glob
+  node_modules/workbox-build
+    vite-plugin-pwa  >=1.2.0
+    Depends on vulnerable versions of workbox-build
+    node_modules/vite-plugin-pwa
+
+minimatch  7.0.0 - 11.0.7
+Severity: moderate
+minimatch has potential denial of service via globparts amplification - https://github.com/advisories/GHSA-g3hv-75wg-m249
+minimatch: minimatch.escape() output matches more or less than the literal input - https://github.com/advisories/GHSA-c859-jr93-m5j4
+fix available via `npm audit fix --force`
+Will install vite-plugin-pwa@1.1.0, which is a breaking change
+node_modules/minimatch
+
+plist  <5.0.1
+Severity: high
+plist has uncontrolled recursion in its binary property-list parser - https://github.com/advisories/GHSA-rwwr-mcmf-whxp
+fix available via `npm audit fix --force`
+Will install @capacitor/cli@0.0.113, which is a breaking change
+node_modules/plist
+  @capacitor/cli  >=1.0.0-alpha.0
+  Depends on vulnerable versions of native-run
+  Depends on vulnerable versions of plist
+  Depends on vulnerable versions of xcode
+  node_modules/@capacitor/cli
+  native-run  >=1.1.0
+  Depends on vulnerable versions of plist
+  node_modules/native-run
+  simple-plist  *
+  Depends on vulnerable versions of plist
+  node_modules/simple-plist
+    xcode  >=0.8.3
+    Depends on vulnerable versions of simple-plist
+    node_modules/xcode
+
+10 vulnerabilities (4 moderate, 5 high, 1 critical)
+
+To address issues that do not require attention, run:
+  npm audit fix
+
+To address all issues (including breaking changes), run:
+  npm audit fix --force
+
+=== EXIT CODE: 1 ===

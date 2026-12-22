@@ -227,7 +227,11 @@ describe('Phase 20 WP-20E: Learning Evidence & Anti-Gaming Mastery', () => {
       sessionMinutes: 10,
     });
     assert.ok(planForWeak.items[0]);
-    assert.match(planForWeak.items[0].reason, /pitch accuracy.*94%.*two-hand coordination.*52%/i);
+    assert.match(planForWeak.items[0].reason, /two-hand coordination/i);
+    assert.match(
+      planForWeak.items[0].diagnosticDetail ?? '',
+      /pitch accuracy.*94%.*two-hand coordination.*52%/i
+    );
 
     const planForSwitch = buildAdaptivePracticePlan(state, {
       nowMs: t0 + 500_000,

@@ -2,7 +2,8 @@ export type NormalizedMidiEvent =
   | { type: 'noteon'; channel: number; midi: number; velocity: number }
   | { type: 'noteoff'; channel: number; midi: number; velocity: 0 }
   | { type: 'cc64'; channel: number; value: number; active: boolean }
-  | { type: 'allnotesoff'; channel: number };
+  | { type: 'allnotesoff'; channel: number }
+  | { type: 'resetcontrollers'; channel: number };
 
 export type SustainEventSource =
   | 'midi'
@@ -101,6 +102,16 @@ interface HeldChannelNote {
   lastNoteOnAtMs: number;
 }
 
+interface RawChannelSustain {
+  deviceId: string;
+  channel: number;
+  value: number;
+}
+
+function makeDeviceChannelKey(deviceId: string, channel: number): string {
+  return `${deviceId}:${channel}`;
+}
+
 export function clampSustainThreshold(threshold: number | undefined): number {
   if (typeof threshold !== 'number' || !Number.isFinite(threshold)) return 64;
   return Math.max(1, Math.min(127, Math.round(threshold)));
@@ -178,6 +189,9 @@ export function parseMidiMessage(
   if (data1 === 120 || data1 === 123) {
     return { type: 'allnotesoff', channel };
   }
+  if (data1 === 121) {
+    return { type: 'resetcontrollers', channel };
+  }
 
   return null;
 }
@@ -185,8 +199,9 @@ export function parseMidiMessage(
 export class MidiInputTracker {
   // Keyed by deviceId -> `${channel}:${midi}` so overlapping multi-channel or cross-device same-pitch notes never prematurely silence one another
   private heldByDevice = new Map<string, Map<string, HeldChannelNote>>();
-  private sustainByDevice = new Map<string, boolean>();
-  private lastRawSustainByDevice = new Map<string, { value: number; channel: number }>();
+  // Keyed by `${deviceId}:${channel}` so sustain state and CC121 Reset All Controllers are scoped per device & channel
+  private sustainByDeviceChannel = new Map<string, boolean>();
+  private lastRawSustainByDeviceChannel = new Map<string, RawChannelSustain>();
   private sustainThreshold = 64;
   private sustainSeq = 0;
   private logSeq = 0;
@@ -216,21 +231,6 @@ export class MidiInputTracker {
     }
   }
 
-  private isPitchHeldOnDeviceElsewhere(
-    midi: number,
-    deviceId: string,
-    excludeChannel?: number
-  ): boolean {
-    const devMap = this.heldByDevice.get(deviceId);
-    if (!devMap) return false;
-    for (const note of devMap.values()) {
-      if (note.midi === midi && (excludeChannel === undefined || note.channel !== excludeChannel)) {
-        return true;
-      }
-    }
-    return false;
-  }
-
   private isNoteHeldElsewhere(midi: number, excludeDeviceId?: string, excludeChannel?: number): boolean {
     for (const [devId, notes] of this.heldByDevice.entries()) {
       for (const note of notes.values()) {
@@ -247,7 +247,7 @@ export class MidiInputTracker {
   }
 
   private isAnySustainActive(): boolean {
-    for (const active of this.sustainByDevice.values()) {
+    for (const active of this.sustainByDeviceChannel.values()) {
       if (active) return true;
     }
     return false;
@@ -356,17 +356,17 @@ export class MidiInputTracker {
     let changedRaw = 0;
     let changedChannel = 0;
 
-    for (const [devId, raw] of this.lastRawSustainByDevice.entries()) {
-      const nextDevActive = raw.value >= nextThreshold;
-      const prevDevActive = this.sustainByDevice.get(devId) ?? false;
-      if (nextDevActive !== prevDevActive) {
-        changedDeviceId = devId;
+    for (const [devChanKey, raw] of this.lastRawSustainByDeviceChannel.entries()) {
+      const nextChanActive = raw.value >= nextThreshold;
+      const prevChanActive = this.sustainByDeviceChannel.get(devChanKey) ?? false;
+      if (nextChanActive !== prevChanActive) {
+        changedDeviceId = raw.deviceId;
         changedRaw = raw.value;
         changedChannel = raw.channel;
-        if (nextDevActive) {
-          this.sustainByDevice.set(devId, true);
+        if (nextChanActive) {
+          this.sustainByDeviceChannel.set(devChanKey, true);
         } else {
-          this.sustainByDevice.delete(devId);
+          this.sustainByDeviceChannel.delete(devChanKey);
         }
       }
     }
@@ -498,31 +498,34 @@ export class MidiInputTracker {
     if (event.type === 'noteoff') {
       const held = this.heldByDevice.get(deviceId);
       const key = `${event.channel}:${event.midi}`;
-      let wasHeldHere = false;
-      let releaseChannel = event.channel;
-
-      if (held) {
-        if (held.delete(key)) {
-          wasHeldHere = true;
-        } else {
-          // Fallback: if no other channel matches except one legacy entry, only clear on matching channel unless only non-channel match exists and nothing else is open
-          for (const [k, note] of held.entries()) {
-            if (note.midi === event.midi && !this.isPitchHeldOnDeviceElsewhere(event.midi, deviceId, note.channel)) {
-              held.delete(k);
-              wasHeldHere = true;
-              releaseChannel = note.channel;
-              break;
-            }
-          }
-        }
-        if (held.size === 0) {
-          this.heldByDevice.delete(deviceId);
-        }
+      const wasHeldHere = Boolean(held && held.delete(key));
+      if (held && held.size === 0) {
+        this.heldByDevice.delete(deviceId);
       }
 
-      const stillHeldAnywhere = this.isNoteHeldElsewhere(event.midi, deviceId, releaseChannel);
-      const noteOffs =
-        (wasHeldHere || !stillHeldAnywhere) && !stillHeldAnywhere ? [event.midi] : [];
+      if (!wasHeldHere) {
+        this.pushLogEntry({
+          timestampMs,
+          deviceId,
+          channel: event.channel,
+          type: 'noteoff',
+          midi: event.midi,
+          velocity: 0,
+          accepted: false,
+          reason: 'unmatched-channel-noteoff',
+        });
+        return {
+          accepted: false,
+          event,
+          noteOn: null,
+          noteOffs: [],
+          sustainChange: null,
+          sustainEvent: null,
+        };
+      }
+
+      const stillHeldAnywhere = this.isNoteHeldElsewhere(event.midi, deviceId, event.channel);
+      const noteOffs = stillHeldAnywhere ? [] : [event.midi];
 
       this.pushLogEntry({
         timestampMs,
@@ -546,7 +549,12 @@ export class MidiInputTracker {
     }
 
     if (event.type === 'cc64') {
-      this.lastRawSustainByDevice.set(deviceId, { value: event.value, channel: event.channel });
+      const devChanKey = makeDeviceChannelKey(deviceId, event.channel);
+      this.lastRawSustainByDeviceChannel.set(devChanKey, {
+        deviceId,
+        channel: event.channel,
+        value: event.value,
+      });
       this.diagnostics = {
         active: this.isAnySustainActive(),
         lastRawValue: event.value,
@@ -557,7 +565,7 @@ export class MidiInputTracker {
         threshold: this.sustainThreshold,
       };
 
-      const prevDeviceSustain = this.sustainByDevice.get(deviceId) ?? false;
+      const prevChannelSustain = this.sustainByDeviceChannel.get(devChanKey) ?? false;
       this.pushLogEntry({
         timestampMs,
         deviceId,
@@ -566,10 +574,10 @@ export class MidiInputTracker {
         cc64Value: event.value,
         sustainActive: event.active,
         accepted: true,
-        reason: prevDeviceSustain === event.active ? 'half-pedal-no-transition' : undefined,
+        reason: prevChannelSustain === event.active ? 'half-pedal-no-transition' : undefined,
       });
 
-      if (prevDeviceSustain === event.active) {
+      if (prevChannelSustain === event.active) {
         return {
           accepted: true,
           event,
@@ -582,9 +590,9 @@ export class MidiInputTracker {
 
       const prevAggregate = this.isAnySustainActive();
       if (event.active) {
-        this.sustainByDevice.set(deviceId, true);
+        this.sustainByDeviceChannel.set(devChanKey, true);
       } else {
-        this.sustainByDevice.delete(deviceId);
+        this.sustainByDeviceChannel.delete(devChanKey);
       }
       const nextAggregate = this.isAnySustainActive();
       this.diagnostics.active = nextAggregate;
@@ -612,15 +620,62 @@ export class MidiInputTracker {
       };
     }
 
-    // allnotesoff (CC 120 / CC 123)
+    if (event.type === 'resetcontrollers') {
+      const devChanKey = makeDeviceChannelKey(deviceId, event.channel);
+      const prevAggregate = this.isAnySustainActive();
+      this.sustainByDeviceChannel.delete(devChanKey);
+      this.lastRawSustainByDeviceChannel.delete(devChanKey);
+      const nextAggregate = this.isAnySustainActive();
+      this.diagnostics.active = nextAggregate;
+
+      const emittedChange = prevAggregate && !nextAggregate ? false : null;
+      const sustainEvent =
+        emittedChange === false
+          ? this.buildSustainEvent({
+              active: false,
+              value: 0,
+              channel: event.channel,
+              deviceId,
+              timestampMs,
+              source: 'system-release',
+            })
+          : null;
+
+      this.pushLogEntry({
+        timestampMs,
+        deviceId,
+        channel: event.channel,
+        type: 'resetcontrollers',
+        sustainActive: nextAggregate,
+        accepted: true,
+      });
+
+      return {
+        accepted: true,
+        event,
+        noteOn: null,
+        noteOffs: [],
+        sustainChange: emittedChange,
+        sustainEvent,
+      };
+    }
+
+    // allnotesoff (CC 120 / CC 123): scoped strictly to event.channel on deviceId
+    const released = this.releaseDeviceChannel(
+      deviceId,
+      event.channel,
+      false,
+      timestampMs,
+      'system-release'
+    );
     this.pushLogEntry({
       timestampMs,
       deviceId,
       channel: event.channel,
       type: 'allnotesoff',
       accepted: true,
+      reason: `releasedChannelNotes=${released.noteOffs.length}`,
     });
-    const released = this.releaseDevice(deviceId, false, timestampMs, 'system-release');
     return {
       accepted: true,
       event,
@@ -628,6 +683,60 @@ export class MidiInputTracker {
       noteOffs: released.noteOffs,
       sustainChange: released.sustainChange,
       sustainEvent: released.sustainEvent ?? null,
+    };
+  }
+
+  public releaseDeviceChannel(
+    deviceId: string,
+    channel: number,
+    releasePedal = false,
+    timestampMs = Date.now(),
+    source: SustainEventSource = 'system-release'
+  ): ReleasedMidiState {
+    const noteOffSet = new Set<number>();
+    const held = this.heldByDevice.get(deviceId);
+    if (held) {
+      const removedPitches: number[] = [];
+      for (const [key, note] of held.entries()) {
+        if (note.channel === channel) {
+          held.delete(key);
+          removedPitches.push(note.midi);
+        }
+      }
+      if (held.size === 0) {
+        this.heldByDevice.delete(deviceId);
+      }
+      for (const midi of removedPitches) {
+        if (!this.isNoteHeldElsewhere(midi, deviceId, channel)) {
+          noteOffSet.add(midi);
+        }
+      }
+    }
+
+    let sustainChange: boolean | null = null;
+    let sustainEvent: SustainChangeEvent | null = null;
+    const devChanKey = makeDeviceChannelKey(deviceId, channel);
+    if (releasePedal && this.sustainByDeviceChannel.has(devChanKey)) {
+      this.sustainByDeviceChannel.delete(devChanKey);
+      this.lastRawSustainByDeviceChannel.delete(devChanKey);
+      if (!this.isAnySustainActive()) {
+        sustainChange = false;
+        this.diagnostics.active = false;
+        sustainEvent = this.buildSustainEvent({
+          active: false,
+          value: 0,
+          channel,
+          deviceId,
+          timestampMs,
+          source,
+        });
+      }
+    }
+
+    return {
+      noteOffs: Array.from(noteOffSet),
+      sustainChange,
+      sustainEvent,
     };
   }
 
@@ -650,16 +759,29 @@ export class MidiInputTracker {
 
     let sustainChange: boolean | null = null;
     let sustainEvent: SustainChangeEvent | null = null;
-    if (releasePedal && this.sustainByDevice.has(deviceId)) {
-      this.sustainByDevice.delete(deviceId);
-      this.lastRawSustainByDevice.delete(deviceId);
-      if (!this.isAnySustainActive()) {
+    if (releasePedal) {
+      let hadDeviceSustain = false;
+      let lastClearedChannel = this.diagnostics.lastChannel ?? 0;
+      const prefix = `${deviceId}:`;
+      for (const [key, raw] of this.lastRawSustainByDeviceChannel.entries()) {
+        if (key.startsWith(prefix)) {
+          this.lastRawSustainByDeviceChannel.delete(key);
+          lastClearedChannel = raw.channel;
+        }
+      }
+      for (const key of Array.from(this.sustainByDeviceChannel.keys())) {
+        if (key.startsWith(prefix)) {
+          this.sustainByDeviceChannel.delete(key);
+          hadDeviceSustain = true;
+        }
+      }
+      if (hadDeviceSustain && !this.isAnySustainActive()) {
         sustainChange = false;
         this.diagnostics.active = false;
         sustainEvent = this.buildSustainEvent({
           active: false,
           value: 0,
-          channel: this.diagnostics.lastChannel ?? 0,
+          channel: lastClearedChannel,
           deviceId,
           timestampMs,
           source,
@@ -694,10 +816,10 @@ export class MidiInputTracker {
     let lastReleasedDeviceId = reasonSource === 'system-source-switch' ? 'system-source-switch' : 'system-disconnect';
     let lastSource: SustainEventSource = reasonSource;
 
-    const trackedIds = new Set<string>([
-      ...this.heldByDevice.keys(),
-      ...this.sustainByDevice.keys(),
-    ]);
+    const trackedIds = new Set<string>(this.heldByDevice.keys());
+    for (const raw of this.lastRawSustainByDeviceChannel.values()) {
+      trackedIds.add(raw.deviceId);
+    }
 
     for (const devId of trackedIds) {
       const disconnected = !connectedIds.has(devId);
@@ -795,8 +917,8 @@ export class MidiInputTracker {
     const hadSustain = this.isAnySustainActive();
     const lastDeviceId = this.diagnostics.lastDeviceId ?? source;
     this.heldByDevice.clear();
-    this.sustainByDevice.clear();
-    this.lastRawSustainByDevice.clear();
+    this.sustainByDeviceChannel.clear();
+    this.lastRawSustainByDeviceChannel.clear();
     this.diagnostics.active = false;
 
     const noteOffs = Array.from(noteOffSet);

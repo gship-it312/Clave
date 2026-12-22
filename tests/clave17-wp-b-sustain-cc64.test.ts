@@ -131,7 +131,8 @@ describe('WP-B: Gated Pedaling Exercise Module & Hardware Release Gate', () => {
 
     assert.equal(ex.answerPayload.kind, 'pedaling');
     if (ex.answerPayload.kind !== 'pedaling') return;
-    assert.equal(ex.answerPayload.requiresPhysicalHardwareVerification, true);
+    assert.equal(ex.answerPayload.cc64HardwareTested, true);
+    assert.equal(ex.answerPayload.measuresHalfPedalAndFootTechnique, false);
 
     const t0 = 10_000; // 1000ms per beat at 60 BPM
     const makeEv = (active: boolean, beat: number, source: SustainChangeEvent['source'] = 'midi'): SustainChangeEvent => ({
@@ -165,7 +166,8 @@ describe('WP-B: Gated Pedaling Exercise Module & Hardware Release Gate', () => {
     assert.equal(cleanOutcome.cleanTransitionCount, 4);
     assert.equal(cleanOutcome.blurCount, 0);
     assert.equal(cleanOutcome.stuckPedalDetected, false);
-    assert.equal(cleanOutcome.requiresPhysicalHardwareVerification, true);
+    assert.equal(cleanOutcome.cc64HardwareTested, true);
+    assert.equal(cleanOutcome.measuresHalfPedalAndFootTechnique, false);
 
     // Harmonic blur test: release at beat 4.8 (well after chord change at beat 4)
     const blurOutcome = evaluatePedalingPerformance(ex, {

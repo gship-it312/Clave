@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import test, { describe } from 'node:test';
@@ -407,10 +408,28 @@ describe('Clave Audit Remediation Verification (F-01 through F-15)', () => {
 
     const headers = fs.readFileSync(path.join(ROOT, 'public/_headers'), 'utf8');
     assert.match(headers, /Content-Security-Policy:.*frame-ancestors 'none'/);
+    assert.match(headers, /img-src 'self' data: blob:/);
     assert.match(headers, /X-Content-Type-Options:\s*nosniff/);
     assert.match(headers, /Referrer-Policy:\s*strict-origin-when-cross-origin/);
-    assert.match(headers, /Permissions-Policy:.*midi=\(self\)/);
+    assert.match(headers, /Permissions-Policy:.*midi=\(self\).*microphone=\(self\).*camera=\(\).*geolocation=\(\)/);
     assert.doesNotMatch(headers, /\*\//, 'public/_headers must not contain stray comment terminator */');
+
+    const indexHtml = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+    const inlineScriptMatch = indexHtml.match(/<script>([\s\S]*?)<\/script>/);
+    assert.ok(inlineScriptMatch, 'index.html must contain the theme/uiStyle bootstrap inline script');
+    const expectedScriptHash = `sha256-${crypto
+      .createHash('sha256')
+      .update(inlineScriptMatch[1], 'utf8')
+      .digest('base64')}`;
+    assert.ok(
+      headers.includes(`'${expectedScriptHash}'`),
+      `public/_headers CSP must match index.html inline script digest (${expectedScriptHash})`
+    );
+
+    const viteConfig = fs.readFileSync(path.join(ROOT, 'vite.config.ts'), 'utf8');
+    assert.match(viteConfig, /hmr:\s*process\.env\.DISABLE_HMR\s*!==\s*'true'/);
+    assert.match(viteConfig, /watch:\s*process\.env\.DISABLE_HMR\s*===\s*'true'\s*\?\s*null\s*:\s*\{\}/);
+    assert.match(viteConfig, /process\.env\.ALLOW_PREVIEW_HOSTS\s*===\s*'true'/);
 
     const ci = fs.readFileSync(path.join(ROOT, '.github/workflows/ci.yml'), 'utf8');
     assert.match(ci, /npm run test:browser/);

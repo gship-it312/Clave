@@ -1,13 +1,16 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { type ActiveLocaleCode, getCatalog } from '../i18n';
 import {
-  ArrowRight,
-  CheckCircle2,
-  Clock,
-  Play,
-  RefreshCw,
-  SlidersHorizontal,
-  Sparkles,
-} from 'lucide-react';
+  type AdaptiveExerciseHistoryEntry,
+  appendExerciseHistoryEntry,
+  buildCustomExercisePlanItem,
+  collectSeenStimulusIds,
+  resolveCreativeStageTarget,
+  resolveCustomExerciseDifficulty,
+  resolveCustomExerciseType,
+  selectNextActionablePlanItem,
+  selectSkipReplacementPlanItem,
+} from '../learning/adaptivePracticeHelpers';
 import { ExerciseEvaluationOutcome } from '../learning/exercise/exerciseEvaluator';
 import { defaultExerciseRegistry } from '../learning/exercise/exerciseRegistry';
 import {
@@ -21,7 +24,6 @@ import {
 } from '../learning/exercise/generators';
 import {
   AdaptivePracticeItem,
-  RecommendationRole,
   buildAdaptivePracticePlan,
   buildPracticeBlockSummary,
 } from '../learning/learningRecommendations';
@@ -40,8 +42,19 @@ import {
 import {
   ExerciseAttemptSummary,
   PersistedLearningState,
+  resolveMidiNavigationMapping,
+  resolvePracticeLayoutMode,
+  resolvePracticeShortcuts,
   resolveShowInstructionalKeyHighlights,
 } from '../learning/skillTracker';
+import {
+  MidiNavigationMapping,
+  PracticeCommandAction,
+  PracticeKeyboardShortcuts,
+  PracticeLayoutMode,
+  PracticeTransportState,
+  isContinuousPracticeFeatureEnabled,
+} from '../learning/practiceNavigation';
 import {
   AuralProgressionStageId,
   STAGE_REQUIRED_TASK_FAMILIES,
@@ -57,7 +70,12 @@ import {
 } from '../storage/progressStore';
 import { Piece, PracticeSessionRecord } from '../types/music';
 import type { PracticeLoopRequest } from '../hooks/usePracticeSession';
+import { AdaptivePracticePlanOverview } from './AdaptivePracticePlanOverview';
+import { AdaptivePracticeSummaryCard } from './AdaptivePracticeSummaryCard';
+import { ContinuousPracticeDock } from './ContinuousPracticeDock';
 import { ExerciseRunner } from './ExerciseRunner';
+import { PracticeNavigationSettingsModal } from './PracticeNavigationSettingsModal';
+import { PracticeToolbar } from './PracticeToolbar';
 import { PracticeWorkspace } from './PracticeWorkspace';
 
 interface AdaptivePracticeViewProps {
@@ -94,6 +112,11 @@ interface AdaptivePracticeViewProps {
     dailyGoalMinutes?: number;
     hintsEnabledByDefault?: boolean;
     showInstructionalKeyHighlights?: boolean;
+    practiceLayoutMode?: PracticeLayoutMode;
+    practiceShortcuts?: PracticeKeyboardShortcuts;
+    midiNavigationMapping?: MidiNavigationMapping;
+    flowCountInMode?: 'off' | '3s' | '1-measure';
+    flowStartOnFirstCorrectNote?: boolean;
   }) => void;
   onOpenLesson?: (lessonId: string) => void;
   onOpenAcademy?: () => void;
@@ -104,32 +127,12 @@ interface AdaptivePracticeViewProps {
   onSaveCreativeArtifact?: (
     artifact: Omit<CreativePortfolioArtifact, 'createdAt' | 'updatedAt'>
   ) => void;
+  onRegisterPracticeCommandHandler?: (
+    handler: ((action: PracticeCommandAction) => void) | null
+  ) => void;
+  onMobileContinuousDockActiveChange?: (active: boolean) => void;
+  locale?: ActiveLocaleCode;
 }
-
-const ROLE_LABELS: Readonly<Record<RecommendationRole, string>> = {
-  'due-review': 'Due Review',
-  'weak-focus': 'Focused Practice',
-  reinforcement: 'Skill Reinforcement',
-  transfer: 'Transfer Practice',
-  'learner-choice': 'Your Choice',
-  'repertoire-optional': 'Optional Repertoire',
-};
-
-const EXERCISE_TYPE_LABELS: Readonly<Record<ExerciseType, string>> = {
-  'staff-note-identification': 'Staff Note Reading',
-  'keyboard-note-finding': 'Keyboard Finding',
-  'interval-identification': 'Interval Identification',
-  'note-sequence-performance': 'Note Sequence Playing',
-  'rhythm-clap-or-tap': 'Rhythm Pattern Recognition',
-  'rhythm-performance': 'Rhythm Tapping',
-  'hand-coordination': 'Hand Coordination',
-  'chord-identification': 'Chord Identification',
-  'scale-practice': 'Scale Practice',
-  'simple-sight-reading': 'Sight-Reading',
-  'melody-imitation': 'Melody Imitation',
-  'sound-to-note': 'Ear to Note',
-  'note-to-sound': 'Note to Sound',
-};
 
 export const AdaptivePracticeView: React.FC<AdaptivePracticeViewProps> = ({
   learningState,
@@ -162,7 +165,11 @@ export const AdaptivePracticeView: React.FC<AdaptivePracticeViewProps> = ({
   onReleaseSessionPedalAndNotes,
   midiDeviceConnected = false,
   onSaveCreativeArtifact,
+  onRegisterPracticeCommandHandler,
+  onMobileContinuousDockActiveChange,
+  locale = 'en',
 }) => {
+  const practiceCatalog = getCatalog(locale).practice;
   const [sessionMinutes, setSessionMinutes] = useState<number>(
     learningState.preferences.dailyGoalMinutes || 10
   );
@@ -172,13 +179,30 @@ export const AdaptivePracticeView: React.FC<AdaptivePracticeViewProps> = ({
   const [showInstructionalKeyHighlights, setShowInstructionalKeyHighlights] = useState<boolean>(
     () => resolveShowInstructionalKeyHighlights(learningState.preferences)
   );
+  const [practiceLayoutMode, setPracticeLayoutMode] = useState<PracticeLayoutMode>(() =>
+    resolvePracticeLayoutMode(learningState.preferences)
+  );
+  const [practiceShortcuts, setPracticeShortcuts] = useState<PracticeKeyboardShortcuts>(() =>
+    resolvePracticeShortcuts(learningState.preferences)
+  );
+  const [midiNavigationMapping, setMidiNavigationMapping] = useState<MidiNavigationMapping>(() =>
+    resolveMidiNavigationMapping(learningState.preferences)
+  );
   useEffect(() => {
     setHintsEnabledByDefault(learningState.preferences.hintsEnabledByDefault);
     setShowInstructionalKeyHighlights(
       resolveShowInstructionalKeyHighlights(learningState.preferences)
     );
+    setPracticeLayoutMode(resolvePracticeLayoutMode(learningState.preferences));
+    setPracticeShortcuts(resolvePracticeShortcuts(learningState.preferences));
+    setMidiNavigationMapping(resolveMidiNavigationMapping(learningState.preferences));
   }, [learningState.preferences]);
   const isSightReadingChallenge = !showInstructionalKeyHighlights && !hintsEnabledByDefault;
+  const continuousFeatureEnabled = isContinuousPracticeFeatureEnabled();
+  const effectiveLayoutMode: PracticeLayoutMode = continuousFeatureEnabled
+    ? practiceLayoutMode
+    : 'classic';
+  const [navSettingsOpen, setNavSettingsOpen] = useState<boolean>(false);
   const [skippedSkillIds, setSkippedSkillIds] = useState<string[]>([]);
   const [customSkillId, setCustomSkillId] = useState<string>(
     preferredSkillId && isSkillEnabledForLearning(preferredSkillId)
@@ -194,10 +218,36 @@ export const AdaptivePracticeView: React.FC<AdaptivePracticeViewProps> = ({
   const [customStageOverride, setCustomStageOverride] = useState<string>('auto');
   const [customAuralTaskMode, setCustomAuralTaskMode] = useState<AuralTaskMode | 'auto'>('auto');
   const [seedNonce, setSeedNonce] = useState<number>(0);
+  const seedNonceRef = useRef<number>(seedNonce);
+  seedNonceRef.current = seedNonce;
 
-  // Active adaptive session state
-  const [activeExercise, setActiveExercise] = useState<GeneratedExercise | null>(null);
-  const [activePlanItem, setActivePlanItem] = useState<AdaptivePracticeItem | null>(null);
+  // Active adaptive session state with continuous exercise history
+  const [exerciseHistory, setExerciseHistory] = useState<AdaptiveExerciseHistoryEntry[]>([]);
+  const [historyIndex, setHistoryIndex] = useState<number>(-1);
+  const exerciseHistoryRef = useRef<AdaptiveExerciseHistoryEntry[]>(exerciseHistory);
+  exerciseHistoryRef.current = exerciseHistory;
+  const historyIndexRef = useRef<number>(historyIndex);
+  historyIndexRef.current = historyIndex;
+  const entryCounterRef = useRef<number>(0);
+
+  const currentHistoryEntry =
+    historyIndex >= 0 && historyIndex < exerciseHistory.length
+      ? exerciseHistory[historyIndex]
+      : null;
+  const activeExercise = currentHistoryEntry?.exercise ?? null;
+  const activePlanItem = currentHistoryEntry?.planItem ?? null;
+
+  const [activeTransport, setActiveTransport] = useState<PracticeTransportState | null>(null);
+  const [repertoireTransport, setRepertoireTransport] = useState<PracticeTransportState | null>(null);
+  const activeTransportRef = useRef<PracticeTransportState | null>(activeTransport);
+  activeTransportRef.current = activeTransport;
+  const repertoireTransportRef = useRef<PracticeTransportState | null>(repertoireTransport);
+  repertoireTransportRef.current = repertoireTransport;
+  const runnerActionsRef = useRef<{ repeat: () => void } | null>(null);
+  const handleRegisterRunnerActions = useCallback((actions: { repeat: () => void } | null) => {
+    runnerActionsRef.current = actions;
+  }, []);
+
   const [sessionAttempts, setSessionAttempts] = useState<ExerciseAttemptSummary[]>([]);
   const [blockState, setBlockState] = useState<PracticeBlockSessionState>(() =>
     createInitialPracticeBlockState()
@@ -214,16 +264,47 @@ export const AdaptivePracticeView: React.FC<AdaptivePracticeViewProps> = ({
       blockStateRef.current = nextState;
       setBlockState(nextState);
       setSessionAttempts([]);
+      setExerciseHistory([]);
+      setHistoryIndex(-1);
+      exerciseHistoryRef.current = [];
+      historyIndexRef.current = -1;
     }
   }, []);
 
+  const pushExerciseToHistory = useCallback(
+    (planItem: AdaptivePracticeItem, exercise: GeneratedExercise) => {
+      ensureActivePracticeBlock();
+      entryCounterRef.current += 1;
+      const entryKey = `${exercise.id}-${entryCounterRef.current}`;
+      const { nextHistory, nextIndex } = appendExerciseHistoryEntry({
+        history: exerciseHistoryRef.current,
+        currentIndex: historyIndexRef.current,
+        entry: {
+          key: entryKey,
+          planItem,
+          exercise,
+          outcome: null,
+          attemptRecorded: false,
+        },
+      });
+      exerciseHistoryRef.current = nextHistory;
+      historyIndexRef.current = nextIndex;
+      setExerciseHistory(nextHistory);
+      setHistoryIndex(nextIndex);
+      setShowSummary(false);
+    },
+    [ensureActivePracticeBlock]
+  );
+
   const endActivePracticeBlock = useCallback(() => {
+    onReleaseSessionPedalAndNotes?.('session-end');
     const ended = markPracticeBlockEnded(blockStateRef.current);
     blockStateRef.current = ended;
     setBlockState(ended);
-    setActiveExercise(null);
+    historyIndexRef.current = -1;
+    setHistoryIndex(-1);
     setShowSummary(true);
-  }, []);
+  }, [onReleaseSessionPedalAndNotes]);
 
   const supportedSkills = useMemo(() => {
     return getEnabledSkills();
@@ -249,14 +330,14 @@ export const AdaptivePracticeView: React.FC<AdaptivePracticeViewProps> = ({
     });
   }, [customStageCatalog, customSkillId, customStageOverride, learningState]);
 
-  const seenStimulusIds = useMemo(() => {
-    const ids = new Set<string>(getSeenStimulusIdsFromExposure(repertoireExposure));
-    for (const a of learningState.attemptSummaries) {
-      if (a.stimulusId) ids.add(a.stimulusId);
-      if (a.fingerprint) ids.add(a.fingerprint);
-    }
-    return Array.from(ids);
-  }, [learningState.attemptSummaries, repertoireExposure]);
+  const seenStimulusIds = useMemo(
+    () =>
+      collectSeenStimulusIds(
+        getSeenStimulusIdsFromExposure(repertoireExposure),
+        learningState.attemptSummaries
+      ),
+    [learningState.attemptSummaries, repertoireExposure]
+  );
 
   const customStageTaskModes = useMemo(() => {
     if (customSkillId !== 'melody-imitation-memory' || !customStageSelection) return [];
@@ -308,25 +389,18 @@ export const AdaptivePracticeView: React.FC<AdaptivePracticeViewProps> = ({
         return;
       }
 
-      ensureActivePracticeBlock();
-      setActivePlanItem(item);
-      setActiveExercise(res.exercise);
-      setShowSummary(false);
+      pushExerciseToHistory(item, res.exercise);
     },
-    [learningState.recentFingerprints, seenStimulusIds, repertoireExposure, rehearsedPieceIds, customPieces, onChangePracticeModeTab, ensureActivePracticeBlock]
+    [learningState.recentFingerprints, seenStimulusIds, repertoireExposure, rehearsedPieceIds, customPieces, onChangePracticeModeTab, pushExerciseToHistory]
   );
 
   const launchCustomExercise = () => {
     setErrorNotice(null);
-    const adaptiveStageType =
-      customStageSelection &&
-      customSkillSupportedTypes.includes(customStageSelection.recommendedExerciseType)
-        ? customStageSelection.recommendedExerciseType
-        : undefined;
-    const chosenType =
-      customExerciseType !== 'auto' && customSkillSupportedTypes.includes(customExerciseType)
-        ? customExerciseType
-        : adaptiveStageType ?? customSkillSupportedTypes[0];
+    const chosenType = resolveCustomExerciseType({
+      customExerciseType,
+      supportedTypes: customSkillSupportedTypes,
+      stageSelection: customStageSelection,
+    });
 
     if (!chosenType) {
       const def = getSkillDefinition(customSkillId);
@@ -338,10 +412,7 @@ export const AdaptivePracticeView: React.FC<AdaptivePracticeViewProps> = ({
 
     const ev = learningState.skillEvidence[customSkillId];
     const def = getSkillDefinition(customSkillId);
-    const targetDifficulty =
-      def && ev && ev.recentAccuracy !== null && ev.recentAccuracy >= 0.85 && ev.attempts >= 3
-        ? Math.min(def.difficultyRange[1], def.difficultyRange[0] + 1)
-        : def?.difficultyRange[0] ?? 1;
+    const targetDifficulty = resolveCustomExerciseDifficulty(def?.difficultyRange, ev);
 
     const config = createDefaultGeneratorConfig({
       skillId: customSkillId,
@@ -373,42 +444,23 @@ export const AdaptivePracticeView: React.FC<AdaptivePracticeViewProps> = ({
       return;
     }
 
-    ensureActivePracticeBlock();
-    setActivePlanItem({
-      id: `custom-${customSkillId}-${chosenType}`,
-      role: 'learner-choice',
-      skillId: customSkillId,
-      skillTitle: def?.title ?? customSkillId,
-      exerciseType: chosenType,
-      estimatedMinutes: 3,
-      priorityScore: 100,
-      reason: `Selected manually to practice ${def?.title ?? customSkillId}.`,
-      evidenceSummary:
-        ev && ev.attempts > 0
-          ? `${ev.attempts} prior attempts · status: ${ev.estimatedStatus}`
-          : 'Starting independent practice.',
-      generatorConfig: config,
-      ...(customStageSelection
-        ? {
-            pedagogicalStage: customStageSelection.selectedStage,
-            pedagogicalStageLabel: customStageSelection.selectedStageLabel,
-            stageStatus: customStageSelection.status,
-          }
-        : {}),
-      optional: false,
-    });
-    setActiveExercise(res.exercise);
-    setShowSummary(false);
+    pushExerciseToHistory(
+      buildCustomExercisePlanItem({
+        skillId: customSkillId,
+        skillTitle: def?.title ?? customSkillId,
+        exerciseType: chosenType,
+        evidence: ev,
+        config,
+        stageSelection: customStageSelection,
+      }),
+      res.exercise
+    );
   };
 
   const launchCreativeStage = useCallback(
     (stageId: CreativeStageId) => {
       setErrorNotice(null);
-      const isHarmonicStage = stageId === 'C3';
-      const targetSkillId = isHarmonicStage
-        ? 'chord-progressions-diatonic'
-        : 'melody-imitation-memory';
-      const chosenType: ExerciseType = isHarmonicStage ? 'hand-coordination' : 'melody-imitation';
+      const { targetSkillId, chosenType } = resolveCreativeStageTarget(stageId);
       const config = createDefaultGeneratorConfig({
         skillId: targetSkillId,
         exerciseType: chosenType,
@@ -428,49 +480,85 @@ export const AdaptivePracticeView: React.FC<AdaptivePracticeViewProps> = ({
         return;
       }
       const stageMeta = CREATIVE_STAGE_CATALOG.find((s) => s.stageId === stageId);
-      ensureActivePracticeBlock();
-      setActivePlanItem({
-        id: `creative-${stageId}`,
-        role: 'learner-choice',
-        skillId: targetSkillId,
-        skillTitle: stageMeta?.label ?? `Creative Stage ${stageId}`,
-        exerciseType: chosenType,
-        estimatedMinutes: 4,
-        priorityScore: 100,
-        reason: stageMeta?.description ?? 'Independent creative decision-making over explicit musical constraints.',
-        evidenceSummary: `Stage ${stageId} creative brief · multi-solution constraint evaluator`,
-        generatorConfig: config,
-        pedagogicalStage: stageId,
-        pedagogicalStageLabel: stageMeta?.label,
-        optional: false,
-      });
-      setActiveExercise(res.exercise);
-      setShowSummary(false);
+      pushExerciseToHistory(
+        {
+          id: `creative-${stageId}`,
+          role: 'learner-choice',
+          skillId: targetSkillId,
+          skillTitle: stageMeta?.label ?? `Creative Stage ${stageId}`,
+          exerciseType: chosenType,
+          estimatedMinutes: 4,
+          priorityScore: 100,
+          reason: stageMeta?.description ?? 'Independent creative decision-making over explicit musical constraints.',
+          evidenceSummary: `Stage ${stageId} creative brief · multi-solution constraint evaluator`,
+          generatorConfig: config,
+          pedagogicalStage: stageId,
+          pedagogicalStageLabel: stageMeta?.label,
+          optional: false,
+        },
+        res.exercise
+      );
     },
-    [seedNonce, seenStimulusIds, customPieces, learningState.recentFingerprints, ensureActivePracticeBlock]
+    [seedNonce, seenStimulusIds, customPieces, learningState.recentFingerprints, pushExerciseToHistory]
   );
 
   const handleAttemptRecorded = useCallback(
-    (summary: ExerciseAttemptSummary, _outcome: ExerciseEvaluationOutcome) => {
+    (summary: ExerciseAttemptSummary, outcome: ExerciseEvaluationOutcome) => {
       onAttemptRecorded(summary);
       setSessionAttempts((prev) => [...prev, summary]);
+      const idx = historyIndexRef.current;
+      if (idx >= 0) {
+        setExerciseHistory((prev) =>
+          prev.map((entry, entryIdx) =>
+            entryIdx === idx
+              ? { ...entry, outcome, attemptRecorded: true }
+              : entry
+          )
+        );
+      }
     },
     [onAttemptRecorded]
   );
 
+  const handlePreviousExercise = useCallback(() => {
+    const idx = historyIndexRef.current;
+    if (idx <= 0) return;
+    onReleaseSessionPedalAndNotes?.('session-end');
+    const nextIdx = idx - 1;
+    historyIndexRef.current = nextIdx;
+    setHistoryIndex(nextIdx);
+  }, [onReleaseSessionPedalAndNotes]);
+
   const handleAdvanceNext = useCallback(() => {
-    const nextItem = plan.items.find(
-      (i) => i.id !== activePlanItem?.id && i.generatorConfig !== null
-    );
+    onReleaseSessionPedalAndNotes?.('session-end');
+    const idx = historyIndexRef.current;
+    const hist = exerciseHistoryRef.current;
+    if (idx >= 0 && idx < hist.length - 1) {
+      const nextIdx = idx + 1;
+      historyIndexRef.current = nextIdx;
+      setHistoryIndex(nextIdx);
+      return;
+    }
+
+    const currentEntry = idx >= 0 ? hist[idx] : null;
+    const nextItem = selectNextActionablePlanItem(plan.items, currentEntry?.planItem.id);
     if (nextItem) {
-      launchPlanItem(nextItem, seedNonce + 1);
-      setSeedNonce((n) => n + 1);
+      const nextSeed = seedNonceRef.current + 1;
+      seedNonceRef.current = nextSeed;
+      setSeedNonce(nextSeed);
+      launchPlanItem(nextItem, nextSeed * 19);
+    } else if (activePlanItem?.generatorConfig) {
+      const nextSeed = seedNonceRef.current + 1;
+      seedNonceRef.current = nextSeed;
+      setSeedNonce(nextSeed);
+      launchPlanItem(activePlanItem, nextSeed * 19);
     } else {
       endActivePracticeBlock();
     }
-  }, [plan.items, activePlanItem, launchPlanItem, seedNonce, endActivePracticeBlock]);
+  }, [plan.items, activePlanItem, launchPlanItem, endActivePracticeBlock, onReleaseSessionPedalAndNotes]);
 
   const handleSkipCurrent = useCallback(() => {
+    onReleaseSessionPedalAndNotes?.('session-end');
     if (activePlanItem?.skillId) {
       setSkippedSkillIds((prev) =>
         prev.includes(activePlanItem.skillId!) ? prev : [...prev, activePlanItem.skillId!]
@@ -479,15 +567,73 @@ export const AdaptivePracticeView: React.FC<AdaptivePracticeViewProps> = ({
     if (preferredSkillId && activePlanItem?.skillId === preferredSkillId) {
       onClearPreferredSkill();
     }
-    const nextItem = plan.items.find(
-      (i) => i.id !== activePlanItem?.id && i.generatorConfig !== null
-    );
-    if (nextItem) {
-      launchPlanItem(nextItem, 1);
+    const otherItem = selectSkipReplacementPlanItem(plan.items, activePlanItem?.id);
+    if (otherItem) {
+      const nextSeed = seedNonceRef.current + 1;
+      seedNonceRef.current = nextSeed;
+      setSeedNonce(nextSeed);
+      launchPlanItem(otherItem, nextSeed * 23);
     } else {
-      setActiveExercise(null);
+      historyIndexRef.current = -1;
+      setHistoryIndex(-1);
     }
-  }, [activePlanItem, preferredSkillId, onClearPreferredSkill, plan.items, launchPlanItem]);
+  }, [activePlanItem, preferredSkillId, onClearPreferredSkill, plan.items, launchPlanItem, onReleaseSessionPedalAndNotes]);
+
+  const handleBackToPlan = useCallback(() => {
+    onReleaseSessionPedalAndNotes?.('session-end');
+    historyIndexRef.current = -1;
+    setHistoryIndex(-1);
+  }, [onReleaseSessionPedalAndNotes]);
+
+  const mobileContinuousDockActive =
+    effectiveLayoutMode === 'continuous' &&
+    ((practiceModeTab === 'adaptive' && activeExercise !== null) ||
+      practiceModeTab === 'repertoire');
+
+  useEffect(() => {
+    onMobileContinuousDockActiveChange?.(mobileContinuousDockActive);
+    return () => {
+      onMobileContinuousDockActiveChange?.(false);
+    };
+  }, [mobileContinuousDockActive, onMobileContinuousDockActiveChange]);
+
+  useEffect(() => {
+    if (!onRegisterPracticeCommandHandler) return;
+    const handler = (action: PracticeCommandAction) => {
+      if (practiceModeTab === 'adaptive' && historyIndexRef.current >= 0) {
+        if (action === 'previous') {
+          handlePreviousExercise();
+        } else if (action === 'next') {
+          handleAdvanceNext();
+        } else if (action === 'repeat') {
+          runnerActionsRef.current?.repeat();
+        } else if (action === 'pauseResume') {
+          const t = activeTransportRef.current;
+          if (t?.hasPlayPause && t.togglePlayPause) {
+            t.togglePlayPause();
+          }
+        }
+      } else if (practiceModeTab === 'repertoire') {
+        if (action === 'repeat') {
+          repertoireTransportRef.current?.repeat?.();
+        } else if (action === 'pauseResume') {
+          const t = repertoireTransportRef.current;
+          if (t?.hasPlayPause && t.togglePlayPause) {
+            t.togglePlayPause();
+          }
+        }
+      }
+    };
+    onRegisterPracticeCommandHandler(handler);
+    return () => {
+      onRegisterPracticeCommandHandler(null);
+    };
+  }, [
+    onRegisterPracticeCommandHandler,
+    practiceModeTab,
+    handlePreviousExercise,
+    handleAdvanceNext,
+  ]);
 
   const blockSummary = useMemo(() => {
     if (!showSummary) return null;
@@ -501,126 +647,49 @@ export const AdaptivePracticeView: React.FC<AdaptivePracticeViewProps> = ({
   return (
     <div className="space-y-5">
       {/* Workspace Mode Bar: Adaptive Practice vs Repertoire Studio */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[#E4E7EC] dark:border-[#222938]">
-        <div
-          role="tablist"
-          aria-label="Practice workspace mode"
-          className="inline-flex items-center p-1 rounded-xl bg-slate-100 dark:bg-[#131822] border border-[#E4E7EC] dark:border-[#222938] self-start"
-        >
-          <button
-            type="button"
-            role="tab"
-            aria-selected={practiceModeTab === 'adaptive'}
-            onClick={() => onChangePracticeModeTab('adaptive')}
-            className={`px-4 py-2 text-xs font-medium rounded-lg transition-colors whitespace-nowrap min-h-[38px] ${
-              practiceModeTab === 'adaptive'
-                ? 'bg-white dark:bg-[#1E2534] text-slate-900 dark:text-slate-100 shadow-xs'
-                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-            }`}
-          >
-            Adaptive Practice
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={practiceModeTab === 'repertoire'}
-            onClick={() => onChangePracticeModeTab('repertoire')}
-            className={`px-4 py-2 text-xs font-medium rounded-lg transition-colors whitespace-nowrap min-h-[38px] ${
-              practiceModeTab === 'repertoire'
-                ? 'bg-white dark:bg-[#1E2534] text-slate-900 dark:text-slate-100 shadow-xs'
-                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-            }`}
-          >
-            Repertoire Studio
-          </button>
-        </div>
+      <PracticeToolbar
+        practiceModeTab={practiceModeTab}
+        onChangePracticeModeTab={onChangePracticeModeTab}
+        sessionMinutes={sessionMinutes}
+        onChangeSessionMinutes={(val) => {
+          setSessionMinutes(val);
+          onUpdatePreferences({ dailyGoalMinutes: val });
+        }}
+        hintsEnabledByDefault={hintsEnabledByDefault}
+        onToggleHints={() => {
+          const next = !hintsEnabledByDefault;
+          setHintsEnabledByDefault(next);
+          onUpdatePreferences({ hintsEnabledByDefault: next });
+        }}
+        showInstructionalKeyHighlights={showInstructionalKeyHighlights}
+        onToggleKeyHighlights={() => {
+          const next = !showInstructionalKeyHighlights;
+          setShowInstructionalKeyHighlights(next);
+          onUpdatePreferences({ showInstructionalKeyHighlights: next });
+        }}
+        isSightReadingChallenge={isSightReadingChallenge}
+        onToggleSightReadingChallenge={() => {
+          const nextChallenge = !isSightReadingChallenge;
+          const nextValue = !nextChallenge;
+          setShowInstructionalKeyHighlights(nextValue);
+          setHintsEnabledByDefault(nextValue);
+          onUpdatePreferences({
+            showInstructionalKeyHighlights: nextValue,
+            hintsEnabledByDefault: nextValue,
+          });
+        }}
+        continuousFeatureEnabled={continuousFeatureEnabled}
+        effectiveLayoutMode={effectiveLayoutMode}
+        onChangeLayoutMode={(mode) => {
+          setPracticeLayoutMode(mode);
+          onUpdatePreferences({ practiceLayoutMode: mode });
+        }}
+        midiNavigationEnabled={midiNavigationMapping.enabled}
+        onOpenNavigationSettings={() => setNavSettingsOpen(true)}
+        locale={locale}
+      />
 
-        <div className="flex flex-wrap items-center gap-2.5 text-xs">
-          {practiceModeTab === 'adaptive' && (
-            <>
-              <label className="flex items-center gap-2 text-slate-600 dark:text-slate-300">
-                <span>Session goal</span>
-                <select
-                  value={sessionMinutes}
-                  onChange={(e) => {
-                    const val = Number(e.target.value);
-                    setSessionMinutes(val);
-                    onUpdatePreferences({ dailyGoalMinutes: val });
-                  }}
-                  aria-label="Practice session duration minutes"
-                  className="rounded-lg border border-[#E4E7EC] dark:border-[#222938] bg-white dark:bg-[#131822] px-2.5 py-1.5 font-mono tabular-nums text-slate-900 dark:text-slate-100 min-h-[36px]"
-                >
-                  {[5, 10, 15, 20].map((m) => (
-                    <option key={m} value={m}>
-                      {m} min
-                    </option>
-                  ))}
-                </select>
-              </label>
-
-              <button
-                type="button"
-                aria-pressed={hintsEnabledByDefault}
-                onClick={() => {
-                  const next = !hintsEnabledByDefault;
-                  setHintsEnabledByDefault(next);
-                  onUpdatePreferences({ hintsEnabledByDefault: next });
-                }}
-                className={`rounded-lg border px-3 py-1.5 font-medium whitespace-nowrap min-h-[36px] ${
-                  hintsEnabledByDefault
-                    ? 'border-blue-600 bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300'
-                    : 'border-[#E4E7EC] dark:border-[#222938] bg-white dark:bg-[#131822] text-slate-600 dark:text-slate-400'
-                }`}
-              >
-                Hints {hintsEnabledByDefault ? 'On' : 'Off'}
-              </button>
-            </>
-          )}
-
-          <button
-            type="button"
-            aria-pressed={showInstructionalKeyHighlights}
-            onClick={() => {
-              const next = !showInstructionalKeyHighlights;
-              setShowInstructionalKeyHighlights(next);
-              onUpdatePreferences({ showInstructionalKeyHighlights: next });
-            }}
-            className={`rounded-lg border px-3 py-1.5 font-medium whitespace-nowrap min-h-[36px] ${
-              showInstructionalKeyHighlights
-                ? 'border-blue-600 bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300'
-                : 'border-[#E4E7EC] dark:border-[#222938] bg-white dark:bg-[#131822] text-slate-600 dark:text-slate-400'
-            }`}
-          >
-            Key Highlights {showInstructionalKeyHighlights ? 'On' : 'Off'}
-          </button>
-
-          {practiceModeTab === 'adaptive' && (
-            <button
-              type="button"
-              aria-pressed={isSightReadingChallenge}
-              onClick={() => {
-                const nextChallenge = !isSightReadingChallenge;
-                const nextValue = !nextChallenge;
-                setShowInstructionalKeyHighlights(nextValue);
-                setHintsEnabledByDefault(nextValue);
-                onUpdatePreferences({
-                  showInstructionalKeyHighlights: nextValue,
-                  hintsEnabledByDefault: nextValue,
-                });
-              }}
-              className={`rounded-lg border px-3 py-1.5 font-medium whitespace-nowrap min-h-[36px] ${
-                isSightReadingChallenge
-                  ? 'border-amber-600 bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-200'
-                  : 'border-[#E4E7EC] dark:border-[#222938] bg-white dark:bg-[#131822] text-slate-600 dark:text-slate-400'
-              }`}
-            >
-              Sight-Reading Challenge
-            </button>
-          )}
-        </div>
-      </div>
-
-      {/* MODE B: EXISTING REPERTOIRE STUDIO (100% PRESERVED) */}
+      {/* MODE B: EXISTING REPERTOIRE STUDIO */}
       {practiceModeTab === 'repertoire' && (
         <PracticeWorkspace
           piece={activePiece}
@@ -642,6 +711,11 @@ export const AdaptivePracticeView: React.FC<AdaptivePracticeViewProps> = ({
           learningState={learningState}
           completedLessonIds={completedLessonIds}
           showInstructionalKeyHighlights={showInstructionalKeyHighlights}
+          onUpdateFlowStartPreferences={onUpdatePreferences}
+          onTransportStateChange={setRepertoireTransport}
+          showMobileContinuousDock={effectiveLayoutMode === 'continuous'}
+          onBackToPlan={() => onChangePracticeModeTab('adaptive')}
+          onOpenNavigationSettings={() => setNavSettingsOpen(true)}
         />
       )}
 
@@ -668,7 +742,7 @@ export const AdaptivePracticeView: React.FC<AdaptivePracticeViewProps> = ({
                 onClick={onClearPreferredSkill}
                 className="font-medium underline whitespace-nowrap shrink-0"
               >
-                Dismiss
+                {practiceCatalog.dismiss}
               </button>
             </div>
           )}
@@ -685,30 +759,47 @@ export const AdaptivePracticeView: React.FC<AdaptivePracticeViewProps> = ({
                   onClick={onOpenAcademy}
                   className="font-medium text-blue-600 dark:text-blue-400 hover:underline whitespace-nowrap shrink-0"
                 >
-                  Open Academy
+                  {practiceCatalog.openAcademy}
                 </button>
               )}
             </div>
           )}
 
           {/* Active Exercise Runner */}
-          {activeExercise && (
+          {activeExercise && currentHistoryEntry && (
             <div className="space-y-3">
-              <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
                 <span>
-                  {activePlanItem ? ROLE_LABELS[activePlanItem.role] : 'Practice Exercise'}
-                  {sessionAttempts.length > 0 && ` · ${sessionAttempts.length} completed this session`}
+                  {activePlanItem
+                    ? (
+                        {
+                          'due-review': practiceCatalog.roleDueReview,
+                          'weak-focus': practiceCatalog.roleWeakFocus,
+                          reinforcement: practiceCatalog.roleReinforcement,
+                          transfer: practiceCatalog.roleTransfer,
+                          'learner-choice': practiceCatalog.roleLearnerChoice,
+                          'repertoire-optional': practiceCatalog.roleRepertoireOptional,
+                        } as const
+                      )[activePlanItem.role]
+                    : practiceCatalog.adaptiveTab}
+                  {exerciseHistory.length > 0 &&
+                    ` · ${practiceCatalog.exerciseProgress
+                      .replace('{current}', String(historyIndex + 1))
+                      .replace('{total}', String(exerciseHistory.length))}`}
+                  {sessionAttempts.length > 0 &&
+                    ` · ${practiceCatalog.completedProgress.replace('{count}', String(sessionAttempts.length))}`}
                 </span>
                 <button
                   type="button"
-                  onClick={() => setActiveExercise(null)}
+                  onClick={handleBackToPlan}
                   className="text-blue-600 dark:text-blue-400 hover:underline font-medium"
                 >
-                  Back to Today's Plan
+                  {practiceCatalog.backToPlan}
                 </button>
               </div>
 
               <ExerciseRunner
+                key={currentHistoryEntry.key}
                 exercise={activeExercise}
                 sessionId={sessionBlockId}
                 recommendationReason={activePlanItem?.reason}
@@ -725,9 +816,17 @@ export const AdaptivePracticeView: React.FC<AdaptivePracticeViewProps> = ({
                 onSessionComplete={onSessionComplete}
                 onOpenLibrary={onOpenLibrary}
                 onNextExercise={handleAdvanceNext}
+                canGoPrevious={historyIndex > 0}
+                onPreviousExercise={handlePreviousExercise}
+                compactMobileLayout={effectiveLayoutMode === 'continuous'}
+                initialCompletedOutcome={currentHistoryEntry.outcome}
+                initialAttemptRecorded={currentHistoryEntry.attemptRecorded}
+                onTransportStateChange={setActiveTransport}
+                onRegisterRunnerActions={handleRegisterRunnerActions}
                 onRegenerateVariation={() => {
                   if (activePlanItem) {
-                    const nextSeed = seedNonce + 1;
+                    const nextSeed = seedNonceRef.current + 1;
+                    seedNonceRef.current = nextSeed;
                     setSeedNonce(nextSeed);
                     launchPlanItem(activePlanItem, nextSeed * 17);
                   }
@@ -739,393 +838,94 @@ export const AdaptivePracticeView: React.FC<AdaptivePracticeViewProps> = ({
                 onSaveCreativeArtifact={onSaveCreativeArtifact}
                 onExcerptExposed={onExcerptExposed}
               />
+
+              {effectiveLayoutMode === 'continuous' && (
+                <ContinuousPracticeDock
+                  mode="exercise"
+                  canGoPrevious={historyIndex > 0}
+                  onPrevious={handlePreviousExercise}
+                  onRepeat={() => runnerActionsRef.current?.repeat()}
+                  transport={activeTransport}
+                  isCompleted={Boolean(currentHistoryEntry.outcome?.completed)}
+                  onNext={handleAdvanceNext}
+                  onBackToPlan={handleBackToPlan}
+                  onOpenControls={() => setNavSettingsOpen(true)}
+                  exercisePositionLabel={`${historyIndex + 1}/${exerciseHistory.length}`}
+                />
+              )}
             </div>
           )}
 
           {/* End-of-Session Multi-Aspect Summary */}
           {!activeExercise && showSummary && blockSummary && (
-            <div className="rounded-2xl border border-[#E4E7EC] dark:border-[#222938] bg-white dark:bg-[#131822] p-6 space-y-5">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div className="flex items-start gap-3">
-                  <CheckCircle2 className="w-5 h-5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
-                  <div>
-                    <h2 className="text-xl font-display font-semibold text-slate-900 dark:text-slate-100">
-                      Practice Session Summary
-                    </h2>
-                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums">
-                      {blockSummary.exercisesCompleted} exercises completed
-                      {blockSummary.skillsPracticed.length > 0 &&
-                        ` · Skills: ${blockSummary.skillsPracticed.join(', ')}`}
-                    </p>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setShowSummary(false)}
-                  className="text-xs font-medium text-slate-600 dark:text-slate-300 hover:underline self-start sm:self-auto"
-                >
-                  Close Summary
-                </button>
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2 border-t border-[#E4E7EC] dark:border-[#222938]">
-                <div className="space-y-2">
-                  <h3 className="text-xs font-semibold text-slate-800 dark:text-slate-200">
-                    What went well
-                  </h3>
-                  {blockSummary.wentWell.length === 0 ? (
-                    <p className="text-xs text-slate-500 dark:text-slate-400">
-                      Complete an exercise to highlight steady areas.
-                    </p>
-                  ) : (
-                    <ul className="space-y-1.5 text-sm text-slate-700 dark:text-slate-300">
-                      {blockSummary.wentWell.map((line) => (
-                        <li key={line}>{line}</li>
-                      ))}
-                    </ul>
-                  )}
-                </div>
-
-                <div className="space-y-2">
-                  <h3 className="text-xs font-semibold text-slate-800 dark:text-slate-200">
-                    What needs more practice
-                  </h3>
-                  {blockSummary.needsMorePractice.length === 0 ? (
-                    <p className="text-xs text-slate-500 dark:text-slate-400">
-                      No trouble spots flagged in this block.
-                    </p>
-                  ) : (
-                    <ul className="space-y-1.5 text-sm text-slate-700 dark:text-slate-300">
-                      {blockSummary.needsMorePractice.map((line) => (
-                        <li key={line}>{line}</li>
-                      ))}
-                    </ul>
-                  )}
-                </div>
-              </div>
-
-              {blockSummary.suggestedNext && (
-                <div className="pt-4 border-t border-[#E4E7EC] dark:border-[#222938] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                  <div className="text-xs text-slate-600 dark:text-slate-300">
-                    <div className="font-semibold text-slate-900 dark:text-slate-100">
-                      Suggested next: {blockSummary.suggestedNext.skillTitle}
-                    </div>
-                    <p className="mt-0.5">{blockSummary.suggestedNext.reason}</p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => launchPlanItem(blockSummary.suggestedNext!)}
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-xs font-medium text-white hover:bg-blue-700 whitespace-nowrap shrink-0 min-h-[40px]"
-                  >
-                    Practice Next
-                    <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
-                  </button>
-                </div>
-              )}
-            </div>
+            <AdaptivePracticeSummaryCard
+              blockSummary={blockSummary}
+              onClose={() => setShowSummary(false)}
+              onPracticeNext={launchPlanItem}
+            />
           )}
 
           {/* Plan Overview & Custom Skill Launcher */}
           {!activeExercise && (
-            <>
-              <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
-                <div>
-                  <h1 className="text-2xl sm:text-3xl font-display font-semibold tracking-tight text-slate-900 dark:text-slate-100">
-                    Your practice for today
-                  </h1>
-                  <p className="mt-1 text-sm text-slate-600 dark:text-slate-400 max-w-2xl">
-                    Short, balanced activities built locally from your practice history. Skip, reorder, or choose any skill anytime.
-                  </p>
-                </div>
-
-                {plan.items.length > 0 && (
-                  <div className="flex items-center gap-2 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => launchPlanItem(plan.items[0])}
-                      className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-blue-700 transition-colors whitespace-nowrap min-h-[44px]"
-                    >
-                      <Play className="w-4 h-4" aria-hidden="true" />
-                      Start Recommended ({plan.items[0].estimatedMinutes} min)
-                    </button>
-                  </div>
-                )}
-              </div>
-
-              {/* Recommended Practice Queue */}
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                {plan.items.map((item, idx) => (
-                  <div
-                    key={item.id}
-                    className="rounded-2xl border border-[#E4E7EC] dark:border-[#222938] bg-white dark:bg-[#131822] p-5 flex flex-col justify-between gap-4"
-                  >
-                    <div className="space-y-2">
-                      <div className="flex items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
-                        <span>
-                          0{idx + 1}. {ROLE_LABELS[item.role]}
-                        </span>
-                        <span className="inline-flex items-center gap-1 font-mono tabular-nums">
-                          <Clock className="w-3.5 h-3.5" aria-hidden="true" />
-                          {item.estimatedMinutes} min
-                        </span>
-                      </div>
-
-                      <h2 className="text-lg font-display font-semibold text-slate-900 dark:text-slate-100">
-                        {item.skillTitle}
-                      </h2>
-
-                      <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
-                        {item.reason}
-                      </p>
-
-                      <p className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
-                        {item.exerciseType ? EXERCISE_TYPE_LABELS[item.exerciseType] : 'Repertoire Study'}
-                        {item.pedagogicalStageLabel && (
-                          <>
-                            <span aria-hidden="true"> · </span>
-                            <span className="font-medium text-slate-700 dark:text-slate-300">
-                              {item.pedagogicalStageLabel}
-                            </span>
-                          </>
-                        )}
-                        <span aria-hidden="true"> · </span>
-                        {item.evidenceSummary}
-                      </p>
-                    </div>
-
-                    <div className="pt-3 border-t border-[#E4E7EC] dark:border-[#222938] flex flex-wrap items-center justify-between gap-2">
-                      {item.skillId && !item.optional ? (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setSkippedSkillIds((prev) =>
-                              prev.includes(item.skillId!) ? prev : [...prev, item.skillId!]
-                            )
-                          }
-                          className="text-xs font-medium text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 px-2 py-2 min-h-[38px]"
-                        >
-                          Skip for now
-                        </button>
-                      ) : (
-                        <span className="text-xs text-slate-400">Optional</span>
-                      )}
-
-                      <button
-                        type="button"
-                        onClick={() => launchPlanItem(item)}
-                        className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 dark:bg-slate-100 px-4 py-2 text-xs font-medium text-white dark:text-slate-900 hover:opacity-90 transition-opacity whitespace-nowrap min-h-[40px]"
-                      >
-                        <Play className="w-3.5 h-3.5" aria-hidden="true" />
-                        {item.role === 'repertoire-optional' ? 'Open in Studio' : 'Practice Now'}
-                      </button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-
-              {skippedSkillIds.length > 0 && (
-                <div className="flex items-center justify-between rounded-xl border border-[#E4E7EC] dark:border-[#222938] bg-white dark:bg-[#131822] px-4 py-3 text-xs text-slate-600 dark:text-slate-300">
-                  <span className="tabular-nums">
-                    {skippedSkillIds.length} skill{skippedSkillIds.length === 1 ? '' : 's'} skipped for this session.
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setSkippedSkillIds([])}
-                    className="font-medium text-blue-600 dark:text-blue-400 hover:underline"
-                  >
-                    Restore skipped
-                  </button>
-                </div>
-              )}
-
-              {plan.recommendedLessonNextSteps && plan.recommendedLessonNextSteps.length > 0 && (
-                <div className="rounded-2xl border border-[#E4E7EC] dark:border-[#222938] bg-white dark:bg-[#131822] px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                  <div className="min-w-0">
-                    <div className="text-xs font-mono text-slate-500 dark:text-slate-400">
-                      Next in Academy · Lesson {plan.recommendedLessonNextSteps[0].order} · Level {plan.recommendedLessonNextSteps[0].levelId}
-                    </div>
-                    <div className="mt-0.5 text-sm font-display font-semibold text-slate-900 dark:text-slate-100 truncate">
-                      {plan.recommendedLessonNextSteps[0].title}
-                    </div>
-                    <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-300">
-                      {plan.recommendedLessonNextSteps[0].reason}
-                    </p>
-                  </div>
-                  {(onOpenLesson || onOpenAcademy) && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (onOpenLesson) {
-                          onOpenLesson(plan.recommendedLessonNextSteps![0].lessonId);
-                        } else {
-                          onOpenAcademy?.();
-                        }
-                      }}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-[#E4E7EC] dark:border-[#222938] px-3.5 py-2 text-xs font-medium text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap shrink-0 min-h-[40px]"
-                    >
-                      Open Lesson
-                      <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
-                    </button>
-                  )}
-                </div>
-              )}
-
-              {/* Custom Exercise Generator Panel */}
-              <div className="rounded-2xl border border-[#E4E7EC] dark:border-[#222938] bg-white dark:bg-[#131822] p-5 space-y-4">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <SlidersHorizontal className="w-4 h-4 text-slate-500" aria-hidden="true" />
-                    <h2 className="text-base font-display font-semibold text-slate-900 dark:text-slate-100">
-                      Generate a Custom Exercise
-                    </h2>
-                  </div>
-                  <span className="text-xs text-slate-500 dark:text-slate-400">
-                    Choose any supported skill and exercise family directly
-                  </span>
-                </div>
-
-                <div className={`grid grid-cols-1 ${customStageCatalog.length > 0 ? 'md:grid-cols-4' : 'md:grid-cols-3'} gap-3 items-end`}>
-                  <label className="block space-y-1.5 text-xs">
-                    <span className="font-medium text-slate-700 dark:text-slate-300">Skill</span>
-                    <select
-                      value={customSkillId}
-                      onChange={(e) => {
-                        setCustomSkillId(e.target.value);
-                        setCustomExerciseType('auto');
-                        setCustomStageOverride('auto');
-                        setCustomAuralTaskMode('auto');
-                      }}
-                      aria-label="Choose skill to practice"
-                      className="w-full rounded-xl border border-[#E4E7EC] dark:border-[#222938] bg-slate-50 dark:bg-[#0B0E14] px-3 py-2.5 text-sm text-slate-900 dark:text-slate-100 min-h-[44px]"
-                    >
-                      {supportedSkills.map((s) => (
-                        <option key={s.id} value={s.id}>
-                          {s.title}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-
-                  <label className="block space-y-1.5 text-xs">
-                    <span className="font-medium text-slate-700 dark:text-slate-300">Exercise Type</span>
-                    <select
-                      value={customExerciseType}
-                      onChange={(e) => setCustomExerciseType(e.target.value as ExerciseType | 'auto')}
-                      aria-label="Choose exercise type"
-                      className="w-full rounded-xl border border-[#E4E7EC] dark:border-[#222938] bg-slate-50 dark:bg-[#0B0E14] px-3 py-2.5 text-sm text-slate-900 dark:text-slate-100 min-h-[44px]"
-                    >
-                      <option value="auto">Recommended for Skill</option>
-                      {customSkillSupportedTypes.map((t) => (
-                        <option key={t} value={t}>
-                          {EXERCISE_TYPE_LABELS[t]}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-
-                  {customStageCatalog.length > 0 && (
-                    <label className="block space-y-1.5 text-xs">
-                      <span className="font-medium text-slate-700 dark:text-slate-300">Stage</span>
-                      <select
-                        value={customStageOverride}
-                        onChange={(e) => {
-                          setCustomStageOverride(e.target.value);
-                          setCustomAuralTaskMode('auto');
-                        }}
-                        aria-label="Choose pedagogical stage"
-                        className="w-full rounded-xl border border-[#E4E7EC] dark:border-[#222938] bg-slate-50 dark:bg-[#0B0E14] px-3 py-2.5 text-sm text-slate-900 dark:text-slate-100 min-h-[44px]"
-                      >
-                        <option value="auto">
-                          Adaptive ({customStageSelection?.selectedStageLabel ?? 'Recommended'})
-                        </option>
-                        {customStageCatalog.map((stage) => (
-                          <option key={String(stage.stageId)} value={String(stage.stageId)}>
-                            {stage.label}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                  )}
-
-                  {customStageTaskModes.length > 0 && (
-                    <label className="block space-y-1.5 text-xs">
-                      <span className="font-medium text-slate-700 dark:text-slate-300">Task Family</span>
-                      <select
-                        value={customAuralTaskMode}
-                        onChange={(e) =>
-                          setCustomAuralTaskMode(e.target.value as AuralTaskMode | 'auto')
-                        }
-                        aria-label="Choose aural task family"
-                        className="w-full rounded-xl border border-[#E4E7EC] dark:border-[#222938] bg-slate-50 dark:bg-[#0B0E14] px-3 py-2.5 text-sm text-slate-900 dark:text-slate-100 min-h-[44px]"
-                      >
-                        <option value="auto">
-                          Next Needed ({customStageSelection?.recommendedTaskMode?.replace(/-/g, ' ') ?? 'Auto'})
-                        </option>
-                        {customStageTaskModes.map((mode) => (
-                          <option key={mode} value={mode}>
-                            {mode.replace(/-/g, ' ')}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                  )}
-
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={launchCustomExercise}
-                      className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-slate-900 dark:bg-slate-100 px-4 py-2.5 text-sm font-medium text-white dark:text-slate-900 hover:opacity-90 transition-opacity whitespace-nowrap min-h-[44px]"
-                    >
-                      <Sparkles className="w-4 h-4" aria-hidden="true" />
-                      Generate Exercise
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setSeedNonce((n) => n + 1)}
-                      aria-label="Refresh recommendations"
-                      className="rounded-xl border border-[#E4E7EC] dark:border-[#222938] p-2.5 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 min-h-[44px] min-w-[44px] flex items-center justify-center"
-                    >
-                      <RefreshCw className="w-4 h-4" aria-hidden="true" />
-                    </button>
-                  </div>
-                </div>
-              </div>
-
-              {/* Creative Independence Tasks (C1–C7) */}
-              <div className="rounded-2xl border border-[#E4E7EC] dark:border-[#222938] bg-white dark:bg-[#131822] p-5 space-y-3">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                  <div>
-                    <h2 className="text-base font-display font-semibold text-slate-900 dark:text-slate-100">
-                      Creative Independence Briefs (C1–C7)
-                    </h2>
-                    <p className="text-xs text-slate-500 dark:text-slate-400">
-                      Guided-to-independent composition and improvisation with deterministic constraint checks, non-diatonic permission, and versioned portfolio saving.
-                    </p>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
-                  {CREATIVE_STAGE_CATALOG.map((stage) => (
-                    <button
-                      key={stage.stageId}
-                      type="button"
-                      onClick={() => launchCreativeStage(stage.stageId)}
-                      className="text-left rounded-xl border border-[#E4E7EC] dark:border-[#222938] bg-slate-50 dark:bg-[#0B0E14] px-3.5 py-3 hover:border-blue-600 transition-colors min-h-[44px]"
-                    >
-                      <div className="text-xs font-semibold text-slate-900 dark:text-slate-100">
-                        {stage.label}
-                      </div>
-                      <div className="mt-1 text-[11px] text-slate-600 dark:text-slate-400 line-clamp-2">
-                        {stage.description}
-                      </div>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </>
+            <AdaptivePracticePlanOverview
+              plan={plan}
+              skippedSkillIds={skippedSkillIds}
+              onSkipSkill={(skillId) =>
+                setSkippedSkillIds((prev) => (prev.includes(skillId) ? prev : [...prev, skillId]))
+              }
+              onRestoreSkipped={() => setSkippedSkillIds([])}
+              onLaunchPlanItem={launchPlanItem}
+              onOpenLesson={onOpenLesson}
+              onOpenAcademy={onOpenAcademy}
+              supportedSkills={supportedSkills}
+              customSkillId={customSkillId}
+              onChangeCustomSkillId={(skillId) => {
+                setCustomSkillId(skillId);
+                setCustomExerciseType('auto');
+                setCustomStageOverride('auto');
+                setCustomAuralTaskMode('auto');
+              }}
+              customExerciseType={customExerciseType}
+              onChangeCustomExerciseType={setCustomExerciseType}
+              customSkillSupportedTypes={customSkillSupportedTypes}
+              customStageCatalog={customStageCatalog}
+              customStageOverride={customStageOverride}
+              onChangeCustomStageOverride={(stageId) => {
+                setCustomStageOverride(stageId);
+                setCustomAuralTaskMode('auto');
+              }}
+              customStageSelection={customStageSelection}
+              customStageTaskModes={customStageTaskModes}
+              customAuralTaskMode={customAuralTaskMode}
+              onChangeCustomAuralTaskMode={setCustomAuralTaskMode}
+              onLaunchCustomExercise={launchCustomExercise}
+              onRefreshRecommendations={() => setSeedNonce((n) => n + 1)}
+              onLaunchCreativeStage={launchCreativeStage}
+              locale={locale}
+            />
           )}
         </div>
       )}
+
+      <PracticeNavigationSettingsModal
+        open={navSettingsOpen}
+        onClose={() => setNavSettingsOpen(false)}
+        layoutMode={effectiveLayoutMode}
+        onChangeLayoutMode={(mode) => {
+          setPracticeLayoutMode(mode);
+          onUpdatePreferences({ practiceLayoutMode: mode });
+        }}
+        shortcuts={practiceShortcuts}
+        onChangeShortcuts={(next) => {
+          setPracticeShortcuts(next);
+          onUpdatePreferences({ practiceShortcuts: next });
+        }}
+        midiMapping={midiNavigationMapping}
+        onChangeMidiMapping={(next) => {
+          setMidiNavigationMapping(next);
+          onUpdatePreferences({ midiNavigationMapping: next });
+        }}
+      />
     </div>
   );
 };

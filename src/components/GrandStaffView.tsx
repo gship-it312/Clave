@@ -213,6 +213,7 @@ export const GrandStaffView: React.FC<GrandStaffViewProps> = React.memo(({
 
   return (
     <div
+      data-musical-surface="true"
       className="relative w-full overflow-hidden rounded-2xl border border-[#E4E7EC] dark:border-[#222938] bg-white dark:bg-[#131822]"
       role="region"
       aria-label={`Grand staff notation for ${piece.title}`}

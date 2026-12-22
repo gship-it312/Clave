@@ -1,5 +1,7 @@
 import { midiToFrequency } from '../utils/musicTheory';
 import { recordLocalDiagnostic } from '../utils/localDiagnostics';
+import type { CustomInstrument } from './sampleInstrumentTypes';
+import { clampAdsr, dbToLinearGain, matchZonesForNote } from './sampleValidator';
 
 export const MAX_POLYPHONY = 24;
 
@@ -107,6 +109,9 @@ export interface ActiveVoice {
   midi: number;
   source: AudioBufferSourceNode | OscillatorNode;
   gain: GainNode;
+  extraSources?: Array<AudioBufferSourceNode | OscillatorNode>;
+  extraNodes?: AudioNode[];
+  releaseSecOverride?: number;
   sustained: boolean;
   released: boolean;
   stopped: boolean;
@@ -206,6 +211,10 @@ export class PianoSynthEngine {
   private sampleFetcher?: SampleFetcher;
   private baseSamplePath: string;
   private failedSampleDiagnostics = new Set<number>();
+  private activeCustomInstrument: CustomInstrument | null = null;
+  private customSampleLoader: ((sampleId: string) => Promise<ArrayBuffer | null>) | null = null;
+  private decodedCustomSamples = new Map<string, DecodedSampleEntry>();
+  private inFlightCustomDecodes = new Map<string, Promise<DecodedSampleEntry | null>>();
 
   constructor(options?: {
     contextFactory?: () => AudioContext | null;
@@ -396,6 +405,119 @@ export class PianoSynthEngine {
     this.preloadStartedForCtx = null;
     this.decodedSamples.clear();
     this.inFlightDecodes.clear();
+    this.decodedCustomSamples.clear();
+    this.inFlightCustomDecodes.clear();
+  }
+
+  public getActiveCustomInstrumentId(): string | null {
+    return this.activeCustomInstrument?.id ?? null;
+  }
+
+  public setCustomInstrument(
+    instrument: CustomInstrument | null,
+    loadSampleBytes?: (sampleId: string) => Promise<ArrayBuffer | null>
+  ) {
+    this.stopAll(false);
+    this.activeCustomInstrument = instrument;
+    this.customSampleLoader = loadSampleBytes ?? null;
+    this.decodedCustomSamples.clear();
+    this.inFlightCustomDecodes.clear();
+
+    if (instrument && loadSampleBytes && this.ctx && this.ctx.state !== 'closed') {
+      const sampleIds = Array.from(new Set(instrument.zones.map((z) => z.sampleId)));
+      for (const sampleId of sampleIds) {
+        void this.ensureCustomSampleDecoded(this.ctx, sampleId);
+      }
+    }
+  }
+
+  public invalidateCustomSampleCache(sampleId?: string) {
+    if (sampleId) {
+      this.decodedCustomSamples.delete(sampleId);
+      this.inFlightCustomDecodes.delete(sampleId);
+    } else {
+      this.decodedCustomSamples.clear();
+      this.inFlightCustomDecodes.clear();
+    }
+  }
+
+  private async ensureCustomSampleDecoded(
+    ctx: AudioContext,
+    sampleId: string
+  ): Promise<DecodedSampleEntry | null> {
+    const cached = this.decodedCustomSamples.get(sampleId);
+    if (cached) return cached;
+    const inflight = this.inFlightCustomDecodes.get(sampleId);
+    if (inflight) return inflight;
+    if (!this.customSampleLoader || typeof ctx.decodeAudioData !== 'function') return null;
+
+    const loader = this.customSampleLoader;
+    const promise = (async () => {
+      try {
+        const raw = await loader(sampleId);
+        if (!raw || this.ctx !== ctx || ctx.state === 'closed') return null;
+        const decoded = await ctx.decodeAudioData(raw.slice(0));
+        if (this.ctx !== ctx || (ctx.state as string) === 'closed') return null;
+        const entry: DecodedSampleEntry = {
+          buffer: decoded,
+          startOffsetSec: detectLeadingSilenceOffset(decoded),
+        };
+        this.decodedCustomSamples.set(sampleId, entry);
+        return entry;
+      } catch (err) {
+        recordLocalDiagnostic({
+          kind: 'audio',
+          location: 'pianoSynth.ensureCustomSampleDecoded',
+          message: `Failed to decode custom sample ${sampleId}`,
+          error: err,
+        });
+        return null;
+      } finally {
+        this.inFlightCustomDecodes.delete(sampleId);
+      }
+    })();
+
+    this.inFlightCustomDecodes.set(sampleId, promise);
+    return promise;
+  }
+
+  public async previewSampleBytes(
+    bytes: ArrayBuffer | Uint8Array,
+    options?: { rootMidi?: number; targetMidi?: number; gainDb?: number }
+  ): Promise<boolean> {
+    const ctx = this.ensureContext();
+    if (!ctx || !this.busInput || typeof ctx.decodeAudioData !== 'function') return false;
+    try {
+      const copy = new Uint8Array(bytes.byteLength);
+      copy.set(bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes));
+      const decoded = await ctx.decodeAudioData(copy.buffer);
+      if (this.ctx !== ctx || (ctx.state as string) === 'closed' || !this.busInput) return false;
+      const src = ctx.createBufferSource();
+      const gain = ctx.createGain();
+      const rootMidi = options?.rootMidi ?? 60;
+      const targetMidi = options?.targetMidi ?? rootMidi;
+      src.buffer = decoded;
+      src.playbackRate.setValueAtTime(Math.pow(2, (targetMidi - rootMidi) / 12), ctx.currentTime);
+      gain.gain.setValueAtTime(Math.min(1, dbToLinearGain(options?.gainDb ?? 0) * 0.85), ctx.currentTime);
+      src.connect(gain);
+      gain.connect(this.busInput);
+      src.onended = () => {
+        try {
+          src.disconnect();
+        } catch {
+          // Ignore
+        }
+        try {
+          gain.disconnect();
+        } catch {
+          // Ignore
+        }
+      };
+      src.start(ctx.currentTime, detectLeadingSilenceOffset(decoded));
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   public unlock() {
@@ -412,6 +534,10 @@ export class PianoSynthEngine {
 
   public isSustainActive(): boolean {
     return this.sustainActive;
+  }
+
+  public isAudioReady(): boolean {
+    return !this.muted && this.ctx !== null && this.ctx.state === 'running';
   }
 
   public setVolume(vol: number) {
@@ -447,6 +573,107 @@ export class PianoSynthEngine {
 
     const env = computeVoiceEnvelope(clampedMidi, velocity, this.voices.size);
     const now = ctx.currentTime;
+
+    // Route through active custom sample-mapped instrument when configured
+    if (this.activeCustomInstrument && typeof ctx.createBufferSource === 'function') {
+      const matches = matchZonesForNote(this.activeCustomInstrument.zones, env.midi, env.velocity);
+      if (matches.length > 0) {
+        const masterCustomGain = dbToLinearGain(this.activeCustomInstrument.masterGainDb);
+        const masterVoiceGain = ctx.createGain();
+        masterVoiceGain.gain.setValueAtTime(1, now);
+        masterVoiceGain.connect(this.busInput);
+
+        const activeSources: AudioBufferSourceNode[] = [];
+        const extraNodes: AudioNode[] = [];
+        let maxReleaseSec = 0.18;
+
+        for (const matchItem of matches) {
+          const sampleEntry = this.decodedCustomSamples.get(matchItem.zone.sampleId);
+          if (!sampleEntry) {
+            void this.ensureCustomSampleDecoded(ctx, matchItem.zone.sampleId);
+            continue;
+          }
+          const adsr = clampAdsr(matchItem.zone.adsr);
+          maxReleaseSec = Math.max(maxReleaseSec, adsr.releaseSec);
+
+          const layerSrc = ctx.createBufferSource();
+          layerSrc.buffer = sampleEntry.buffer;
+          layerSrc.playbackRate.setValueAtTime(matchItem.playbackRate, now);
+
+          if (matchItem.zone.loopEnabled && matchItem.zone.loopEndSec > matchItem.zone.loopStartSec) {
+            layerSrc.loop = true;
+            layerSrc.loopStart = Math.max(0, Math.min(sampleEntry.buffer.duration, matchItem.zone.loopStartSec));
+            layerSrc.loopEnd = Math.max(
+              layerSrc.loopStart + 0.01,
+              Math.min(sampleEntry.buffer.duration, matchItem.zone.loopEndSec)
+            );
+          }
+
+          const layerGain = ctx.createGain();
+          const targetPeak = Math.min(
+            1.4,
+            env.peakGain * masterCustomGain * dbToLinearGain(matchItem.zone.gainDb) * matchItem.crossfadeGain
+          );
+          const sustainGain = Math.max(0.0001, targetPeak * adsr.sustainLevel);
+          layerGain.gain.setValueAtTime(0.0001, now);
+          layerGain.gain.linearRampToValueAtTime(Math.max(0.0001, targetPeak), now + adsr.attackSec);
+          layerGain.gain.exponentialRampToValueAtTime(sustainGain, now + adsr.attackSec + adsr.decaySec);
+
+          const panVal = Math.max(-1, Math.min(1, matchItem.zone.pan));
+          if (Math.abs(panVal) > 0.01 && typeof ctx.createStereoPanner === 'function') {
+            const panner = ctx.createStereoPanner();
+            panner.pan.setValueAtTime(panVal, now);
+            layerSrc.connect(layerGain);
+            layerGain.connect(panner);
+            panner.connect(masterVoiceGain);
+            extraNodes.push(layerGain, panner);
+          } else {
+            layerSrc.connect(layerGain);
+            layerGain.connect(masterVoiceGain);
+            extraNodes.push(layerGain);
+          }
+
+          layerSrc.start(now, sampleEntry.startOffsetSec);
+          activeSources.push(layerSrc);
+        }
+
+        if (activeSources.length > 0) {
+          const primary = activeSources[0];
+          const extraSources = activeSources.slice(1);
+          const voice: ActiveVoice = {
+            midi: env.midi,
+            source: primary,
+            gain: masterVoiceGain,
+            extraSources,
+            extraNodes,
+            releaseSecOverride: maxReleaseSec,
+            sustained: false,
+            released: false,
+            stopped: false,
+            cleanedUp: false,
+            createdSeq: ++this.voiceSeq,
+            autoExpireTimerId: null,
+            cleanupTimerId: null,
+          };
+          primary.onended = () => {
+            this.cleanupVoice(env.midi, voice);
+          };
+          voice.autoExpireTimerId = setTimeout(() => {
+            if (this.voices.get(env.midi) === voice && !voice.released) {
+              this.releaseVoice(env.midi, voice, maxReleaseSec);
+            }
+          }, Math.round((env.maxHoldSec + 2) * 1000));
+          this.voices.set(env.midi, voice);
+          return;
+        }
+        try {
+          masterVoiceGain.disconnect();
+        } catch {
+          // Ignore
+        }
+      }
+    }
+
     const match = findNearestSample(env.midi);
     const sample = this.decodedSamples.get(match.sampleMidi);
 
@@ -517,7 +744,7 @@ export class PianoSynthEngine {
       voice.sustained = true;
       return;
     }
-    this.releaseVoice(clampedMidi, voice, 0.18);
+    this.releaseVoice(clampedMidi, voice, voice.releaseSecOverride ?? 0.18);
   }
 
   public setSustain(active: boolean) {
@@ -613,6 +840,15 @@ export class PianoSynthEngine {
       } catch {
         // Source already stopped
       }
+      if (voice.extraSources) {
+        for (const extra of voice.extraSources) {
+          try {
+            extra.stop(stopAt);
+          } catch {
+            // Source already stopped
+          }
+        }
+      }
     }
 
     voice.cleanupTimerId = setTimeout(() => {
@@ -652,6 +888,24 @@ export class PianoSynthEngine {
       voice.source.disconnect();
     } catch {
       // Ignore already-disconnected nodes
+    }
+    if (voice.extraSources) {
+      for (const extra of voice.extraSources) {
+        try {
+          extra.disconnect();
+        } catch {
+          // Ignore already-disconnected nodes
+        }
+      }
+    }
+    if (voice.extraNodes) {
+      for (const node of voice.extraNodes) {
+        try {
+          node.disconnect();
+        } catch {
+          // Ignore already-disconnected nodes
+        }
+      }
     }
     try {
       voice.gain.disconnect();

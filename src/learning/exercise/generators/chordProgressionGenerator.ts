@@ -1,6 +1,6 @@
 import { NoteEvent, Piece } from '../../../types/music';
 import { midiToNoteName } from '../../../utils/musicTheory';
-import { computeExerciseId } from '../exerciseRegistry';
+import { computeExerciseId } from '../exerciseIdentity';
 import {
   ChordProgressionAnswerPayload,
   ChordProgressionBarItem,

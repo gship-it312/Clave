@@ -294,7 +294,7 @@ export const PreparationPlanSection: React.FC<PreparationPlanSectionProps> = ({
     >
       {/* Header + Summary + Plan Controls */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
-        <div className="min-w-0 space-y-0.5">
+        <div className="min-w-0 flex-1 space-y-0.5">
           <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
             <h3 className="text-sm font-display font-semibold text-slate-900 dark:text-slate-100">
               Preparation plan
@@ -320,7 +320,7 @@ export const PreparationPlanSection: React.FC<PreparationPlanSectionProps> = ({
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+        <div className="flex flex-wrap items-center gap-1.5 min-w-0">
           <div
             role="group"
             aria-label="Preparation plan intensity"
@@ -433,7 +433,7 @@ export const PreparationPlanSection: React.FC<PreparationPlanSectionProps> = ({
                 key={step.id}
                 className="p-3.5 flex flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between"
               >
-                <div className="min-w-0 space-y-1">
+                <div className="min-w-0 flex-1 space-y-1">
                   <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-xs">
                     <span className="font-mono tabular-nums text-slate-400 dark:text-slate-500">
                       {String(idx + 1).padStart(2, '0')}.
@@ -512,7 +512,7 @@ export const PreparationPlanSection: React.FC<PreparationPlanSectionProps> = ({
                 </div>
 
                 {/* Action + Edit Controls */}
-                <div className="flex flex-wrap items-center gap-1.5 pl-6 lg:pl-0 shrink-0">
+                <div className="flex flex-wrap items-center gap-1.5 pl-6 lg:pl-0 min-w-0">
                   {canLaunchReview && (
                     <button
                       type="button"

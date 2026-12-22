@@ -29,7 +29,7 @@ export const HelpGuidePanel: React.FC<HelpGuidePanelProps> = ({
     <aside
       id="clave-help-panel"
       aria-label="Controls and feedback guide"
-      className="fixed right-4 top-28 z-40 w-[min(25rem,calc(100vw-2rem))] max-h-[calc(100vh-8.5rem)] overflow-y-auto rounded-2xl border border-[#E4E7EC] dark:border-[#222938] bg-white dark:bg-[#131822] p-5 shadow-xl space-y-5"
+      className="fixed right-4 top-16 md:top-5 z-40 w-[min(25rem,calc(100vw-2rem))] max-h-[calc(100dvh-4.5rem)] md:max-h-[calc(100dvh-2.5rem)] overflow-y-auto overscroll-contain rounded-2xl border border-[#E4E7EC] dark:border-[#222938] bg-white dark:bg-[#131822] p-5 shadow-xl space-y-5"
     >
       <div className="flex items-start justify-between gap-3 pb-3 border-b border-[#E4E7EC] dark:border-[#222938]">
         <div className="flex items-center gap-2">
@@ -133,7 +133,7 @@ export const HelpGuidePanel: React.FC<HelpGuidePanelProps> = ({
           }}
           className="text-xs font-medium text-blue-600 dark:text-blue-400 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 rounded"
         >
-          Open Welcome Guide
+          Open Getting Started Guide
         </button>
         <button
           type="button"

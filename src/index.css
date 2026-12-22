@@ -1,6 +1,16 @@
 @import "tailwindcss";
 @custom-variant dark (&:where(.dark, .dark *));
 
+/* outfit-latin-ext-wght-normal */
+@font-face {
+  font-family: 'Outfit Variable';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url('@fontsource-variable/outfit/files/outfit-latin-ext-wght-normal.woff2') format('woff2-variations');
+  unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;
+}
+
 /* outfit-latin-wght-normal */
 @font-face {
   font-family: 'Outfit Variable';
@@ -9,6 +19,26 @@
   font-weight: 100 900;
   src: url('@fontsource-variable/outfit/files/outfit-latin-wght-normal.woff2') format('woff2-variations');
   unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+}
+
+/* plus-jakarta-sans-cyrillic-ext-wght-normal */
+@font-face {
+  font-family: 'Plus Jakarta Sans Variable';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 200 800;
+  src: url('@fontsource-variable/plus-jakarta-sans/files/plus-jakarta-sans-cyrillic-ext-wght-normal.woff2') format('woff2-variations');
+  unicode-range: U+0460-052F,U+1C80-1C8A,U+20B4,U+2DE0-2DFF,U+A640-A69F,U+FE2E-FE2F;
+}
+
+/* plus-jakarta-sans-latin-ext-wght-normal */
+@font-face {
+  font-family: 'Plus Jakarta Sans Variable';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 200 800;
+  src: url('@fontsource-variable/plus-jakarta-sans/files/plus-jakarta-sans-latin-ext-wght-normal.woff2') format('woff2-variations');
+  unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;
 }
 
 /* plus-jakarta-sans-latin-wght-normal */
@@ -21,11 +51,56 @@
   unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
 }
 
+/* manrope-cyrillic-ext-wght-normal */
+@font-face {
+  font-family: 'Manrope Variable';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 200 800;
+  src: url('@fontsource-variable/manrope/files/manrope-cyrillic-ext-wght-normal.woff2') format('woff2-variations');
+  unicode-range: U+0460-052F,U+1C80-1C8A,U+20B4,U+2DE0-2DFF,U+A640-A69F,U+FE2E-FE2F;
+}
+
+/* manrope-cyrillic-wght-normal */
+@font-face {
+  font-family: 'Manrope Variable';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 200 800;
+  src: url('@fontsource-variable/manrope/files/manrope-cyrillic-wght-normal.woff2') format('woff2-variations');
+  unicode-range: U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116;
+}
+
+/* inter-cyrillic-ext-wght-normal */
+@font-face {
+  font-family: 'Inter Variable';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url('@fontsource-variable/inter/files/inter-cyrillic-ext-wght-normal.woff2') format('woff2-variations');
+  unicode-range: U+0460-052F,U+1C80-1C8A,U+20B4,U+2DE0-2DFF,U+A640-A69F,U+FE2E-FE2F;
+}
+
+/* inter-cyrillic-wght-normal */
+@font-face {
+  font-family: 'Inter Variable';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url('@fontsource-variable/inter/files/inter-cyrillic-wght-normal.woff2') format('woff2-variations');
+  unicode-range: U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116;
+}
+
 @layer base {
   :root {
     --font-display: 'Outfit Variable', system-ui, sans-serif;
     --font-sans: 'Plus Jakarta Sans Variable', system-ui, sans-serif;
     --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
+  }
+
+  :root:lang(ru) {
+    --font-display: 'Manrope Variable', 'Outfit Variable', system-ui, sans-serif;
+    --font-sans: 'Inter Variable', 'Plus Jakarta Sans Variable', system-ui, sans-serif;
   }
 
   html {
@@ -39,6 +114,16 @@
 
   .font-mono {
     font-family: var(--font-mono);
+  }
+
+  button,
+  a,
+  select,
+  summary,
+  [role="button"],
+  input[type="radio"],
+  input[type="checkbox"] {
+    touch-action: manipulation;
   }
 }
 
@@ -57,3 +142,304 @@
     transition-duration: 0.01ms !important;
   }
 }
+
+html[data-high-contrast="true"] {
+  filter: contrast(1.18);
+}
+
+html[data-high-contrast="true"] :focus-visible {
+  outline: 3px solid #1d4ed8;
+  outline-offset: 2px;
+}
+
+html.dark[data-high-contrast="true"] :focus-visible {
+  outline: 3px solid #60a5fa;
+  outline-offset: 2px;
+}
+
+/* ============================================================================
+ * Nocturne Studio — Default Visual Style (Clave Classic selectable anytime)
+ * ============================================================================ */
+
+html[data-ui-style="nocturne"] {
+  /* Light palette — "Ivory Score" */
+  --studio-bg: #F4F1EA;
+  --studio-surface: #FBF9F4;
+  --studio-surface-raised: #FFFFFF;
+  --studio-surface-subtle: #EEEAE1;
+  --studio-ink: #252923;
+  --studio-ink-soft: #575C54;
+  --studio-nav-idle: #50554D;
+  --studio-ink-faint: #85897F;
+  --studio-line: #DCD8CE;
+  --studio-line-strong: #C7C2B7;
+  --studio-accent: #557568;
+  --studio-accent-hover: #456456;
+  --studio-accent-soft: #E1EAE3;
+  --studio-warm: #B47A50;
+  --studio-success: #3E755B;
+  --studio-warning: #966A35;
+  --studio-danger: #A94D48;
+  --studio-on-accent: #FBF9F4;
+  background-color: var(--studio-bg);
+  color: var(--studio-ink);
+}
+
+html.dark[data-ui-style="nocturne"] {
+  /* Dark palette — "Midnight Rehearsal" */
+  --studio-bg: #171B19;
+  --studio-surface: #202622;
+  --studio-surface-raised: #29312B;
+  --studio-surface-subtle: #242B25;
+  --studio-ink: #E9E7DE;
+  --studio-ink-soft: #AEB5AA;
+  --studio-nav-idle: #B8BFB4;
+  --studio-ink-faint: #899187;
+  --studio-line: #3A443C;
+  --studio-line-strong: #4A554B;
+  --studio-accent: #91B3A0;
+  --studio-accent-hover: #A4C3B1;
+  --studio-accent-soft: #2D4035;
+  --studio-warm: #D0A17A;
+  --studio-success: #8DB79A;
+  --studio-warning: #D1A36D;
+  --studio-danger: #D17A72;
+  --studio-on-accent: #171B19;
+}
+
+html[data-ui-style="nocturne"] body {
+  background-color: var(--studio-bg);
+  color: var(--studio-ink);
+}
+
+html[data-ui-style="nocturne"][data-high-contrast="true"] :focus-visible {
+  outline: 3px solid var(--studio-accent);
+  outline-offset: 2px;
+}
+
+/* Signature editorial motif: hairline rule with short botanical accent segment */
+.nocturne-accent-rule {
+  position: relative;
+  height: 1px;
+  width: 100%;
+  background-color: var(--studio-line);
+}
+
+.nocturne-accent-rule::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  height: 2px;
+  width: 44px;
+  background-color: var(--studio-accent);
+}
+
+[dir="rtl"] .nocturne-accent-rule::before {
+  left: auto;
+  right: 0;
+}
+
+/* Explicit shell primitives (used only when Nocturne is active) */
+.nocturne-shell {
+  background-color: var(--studio-bg);
+  color: var(--studio-ink);
+}
+
+.nocturne-sidebar {
+  background-color: var(--studio-surface-subtle);
+  border-color: var(--studio-line);
+  color: var(--studio-ink);
+}
+
+.nocturne-topbar {
+  background-color: var(--studio-surface);
+  border-color: var(--studio-line);
+  color: var(--studio-ink);
+}
+
+.nocturne-nav-item-active {
+  background-color: var(--studio-accent-soft);
+  color: var(--studio-ink);
+  font-weight: 600;
+}
+
+.nocturne-nav-item-idle {
+  color: var(--studio-nav-idle);
+}
+
+.nocturne-nav-item-idle:hover {
+  background-color: var(--studio-surface);
+  color: var(--studio-ink);
+}
+
+.nocturne-accent-btn {
+  background-color: var(--studio-accent);
+  color: var(--studio-on-accent);
+}
+
+.nocturne-accent-btn:hover {
+  background-color: var(--studio-accent-hover);
+}
+
+.nocturne-popover {
+  background-color: var(--studio-surface-raised);
+  border-color: var(--studio-line-strong);
+  color: var(--studio-ink);
+}
+
+/* Scoped surface token mappings for existing Clave screens in Nocturne mode.
+ * Musical surfaces (data-musical-surface="true") and their descendants
+ * (piano keys, grand staff SVG, piano roll canvas, beat sheet grid) are
+ * explicitly excluded so semantic musical colors remain untouched. */
+html[data-ui-style="nocturne"] :is(
+  .bg-\[\#F8F9FA\],
+  .dark\:bg-\[\#0B0E14\]:is(html.dark *)
+):not([data-musical-surface]):not([data-musical-surface] *) {
+  background-color: var(--studio-bg);
+}
+
+html[data-ui-style="nocturne"] :is(
+  .bg-white,
+  .dark\:bg-\[\#131822\]:is(html.dark *)
+):not([data-musical-surface]):not([data-musical-surface] *) {
+  background-color: var(--studio-surface);
+}
+
+html[data-ui-style="nocturne"] :is(
+  .dark\:bg-\[\#111722\]:is(html.dark *),
+  .dark\:bg-\[\#1E2534\]:is(html.dark *)
+):not([data-musical-surface]):not([data-musical-surface] *) {
+  background-color: var(--studio-surface-raised);
+}
+
+html[data-ui-style="nocturne"] :is(
+  .bg-slate-50,
+  .dark\:bg-slate-900:is(html.dark *),
+  .dark\:bg-slate-900\/50:is(html.dark *),
+  .dark\:bg-slate-800\/60:is(html.dark *)
+):not([data-musical-surface]):not([data-musical-surface] *) {
+  background-color: var(--studio-surface-subtle);
+}
+
+html[data-ui-style="nocturne"] :is(
+  .border-\[\#E4E7EC\],
+  .dark\:border-\[\#222938\]:is(html.dark *),
+  .border-slate-200,
+  .dark\:border-slate-800:is(html.dark *)
+):not([data-musical-surface]):not([data-musical-surface] *) {
+  border-color: var(--studio-line);
+}
+
+html[data-ui-style="nocturne"] :is(
+  .border-slate-300,
+  .dark\:border-slate-700:is(html.dark *)
+):not([data-musical-surface]):not([data-musical-surface] *) {
+  border-color: var(--studio-line-strong);
+}
+
+html[data-ui-style="nocturne"] :is(
+  .text-slate-900,
+  .text-\[\#111827\],
+  .dark\:text-slate-100:is(html.dark *),
+  .dark\:text-\[\#F3F4F6\]:is(html.dark *)
+):not([data-musical-surface]):not([data-musical-surface] *) {
+  color: var(--studio-ink);
+}
+
+html[data-ui-style="nocturne"] :is(
+  .text-slate-600,
+  .text-slate-500,
+  .dark\:text-slate-400:is(html.dark *),
+  .dark\:text-slate-300:is(html.dark *)
+):not([data-musical-surface]):not([data-musical-surface] *) {
+  color: var(--studio-ink-soft);
+}
+
+html[data-ui-style="nocturne"] :is(
+  .bg-blue-600,
+  .dark\:bg-blue-600:is(html.dark *)
+):not([data-musical-surface]):not([data-musical-surface] *) {
+  background-color: var(--studio-accent);
+  color: var(--studio-on-accent);
+}
+
+html[data-ui-style="nocturne"] .hover\:bg-blue-700:hover:not([data-musical-surface]):not([data-musical-surface] *) {
+  background-color: var(--studio-accent-hover);
+}
+
+html[data-ui-style="nocturne"] :is(
+  .bg-blue-50,
+  .dark\:bg-blue-950\/40:is(html.dark *),
+  .dark\:bg-blue-950\/50:is(html.dark *),
+  .dark\:bg-blue-950\/30:is(html.dark *)
+):not([data-musical-surface]):not([data-musical-surface] *) {
+  background-color: var(--studio-accent-soft);
+}
+
+html[data-ui-style="nocturne"] :is(
+  .text-blue-600,
+  .text-blue-700,
+  .dark\:text-blue-400:is(html.dark *),
+  .dark\:text-blue-300:is(html.dark *)
+):not([data-musical-surface]):not([data-musical-surface] *) {
+  color: var(--studio-accent);
+}
+
+html[data-ui-style="nocturne"] :is(
+  .border-blue-600,
+  .border-blue-500,
+  .dark\:border-blue-500:is(html.dark *),
+  .dark\:border-blue-400:is(html.dark *)
+):not([data-musical-surface]):not([data-musical-surface] *) {
+  border-color: var(--studio-accent);
+}
+
+/* Primary action button in Nocturne dark mode stays legible against accent/ink */
+html[data-ui-style="nocturne"] .bg-slate-900:not([data-musical-surface]):not([data-musical-surface] *) {
+  background-color: var(--studio-ink);
+  color: var(--studio-surface);
+}
+html.dark[data-ui-style="nocturne"] .dark\:bg-slate-100:not([data-musical-surface]):not([data-musical-surface] *) {
+  background-color: var(--studio-accent);
+  color: var(--studio-on-accent);
+}
+
+html[data-ui-style="nocturne"] :is(
+  .bg-slate-50\/70,
+  .bg-slate-100,
+  .dark\:bg-slate-800:is(html.dark *),
+  .dark\:bg-slate-800\/50:is(html.dark *)
+):not([data-musical-surface]):not([data-musical-surface] *) {
+  background-color: var(--studio-surface-subtle);
+}
+
+html[data-ui-style="nocturne"] :is(
+  .border-\[\#E4E7EC\]\/70,
+  .dark\:border-\[\#222938\]\/70:is(html.dark *),
+  .border-slate-200\/80
+):not([data-musical-surface]):not([data-musical-surface] *) {
+  border-color: var(--studio-line);
+}
+
+html[data-ui-style="nocturne"] :is(
+  .hover\:bg-slate-50:hover,
+  .hover\:bg-slate-100:hover,
+  .dark\:hover\:bg-slate-800:hover:is(html.dark *)
+):not([data-musical-surface]):not([data-musical-surface] *) {
+  background-color: var(--studio-surface-subtle);
+}
+
+html[data-ui-style="nocturne"] :is(
+  input[type="radio"],
+  input[type="checkbox"]
+):not([data-musical-surface]):not([data-musical-surface] *) {
+  accent-color: var(--studio-accent);
+}
+
+@media (min-width: 768px) and (max-width: 1023px) {
+  html[data-ui-style="nocturne"] [data-testid="continuous-practice-dock"] {
+    left: 212px;
+  }
+}
+

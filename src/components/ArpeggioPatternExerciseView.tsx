@@ -10,6 +10,7 @@ import {
 } from '../learning/exercise/exerciseTypes';
 import { NoteAttempt, PracticeSessionRecord } from '../types/music';
 import { PracticeWorkspace } from './PracticeWorkspace';
+import type { PracticeTransportState } from '../learning/practiceNavigation';
 
 interface ArpeggioPatternExerciseViewProps {
   exercise: GeneratedExercise;
@@ -29,6 +30,7 @@ interface ArpeggioPatternExerciseViewProps {
   onSessionComplete: (record: PracticeSessionRecord) => void;
   onOpenLibrary: () => void;
   onNextExercise?: () => void;
+  onTransportStateChange?: (state: PracticeTransportState | null) => void;
 }
 
 function isArpeggioOutcome(
@@ -53,6 +55,7 @@ export const ArpeggioPatternExerciseView: React.FC<ArpeggioPatternExerciseViewPr
   onSessionComplete,
   onOpenLibrary,
   onNextExercise,
+  onTransportStateChange,
 }) => {
   if (!exercise.piece) return null;
   const arpOutcome = isArpeggioOutcome(completedOutcome) ? completedOutcome : null;
@@ -127,6 +130,7 @@ export const ArpeggioPatternExerciseView: React.FC<ArpeggioPatternExerciseViewPr
         onOpenLibrary={onOpenLibrary}
         showInstructionalKeyHighlights={showKeyHighlights}
         onToggleInstructionalKeyHighlights={onToggleKeyHighlights}
+        onTransportStateChange={onTransportStateChange}
       />
     </div>
   );

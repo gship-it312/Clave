@@ -75,7 +75,14 @@ function resolveTapBeats(
   return [];
 }
 
-function matchExpectedRhythmOnsets(
+interface McmfEdge {
+  to: number;
+  rev: number;
+  cap: number;
+  cost: number;
+}
+
+export function matchExpectedRhythmOnsets(
   expectedOnsets: readonly number[],
   tapBeats: readonly number[],
   hitWindowBeats: number
@@ -83,28 +90,109 @@ function matchExpectedRhythmOnsets(
   matchedExp: Map<number, { tapIdx: number; signedBeatDiff: number }>;
   usedTaps: Set<number>;
 } {
-  const pairs: Array<{ expIdx: number; tapIdx: number; absBeatDiff: number; signedBeatDiff: number }> = [];
-  for (let ei = 0; ei < expectedOnsets.length; ei++) {
-    for (let ti = 0; ti < tapBeats.length; ti++) {
+  const n = expectedOnsets.length;
+  const m = tapBeats.length;
+  const matchedExp = new Map<number, { tapIdx: number; signedBeatDiff: number }>();
+  const usedTaps = new Set<number>();
+  if (n === 0 || m === 0) return { matchedExp, usedTaps };
+
+  const SRC = 0;
+  const SNK = 1 + n + m;
+  const numNodes = SNK + 1;
+  const graph: McmfEdge[][] = Array.from({ length: numNodes }, () => []);
+
+  const addEdge = (from: number, to: number, cap: number, cost: number): McmfEdge => {
+    const fwd: McmfEdge = { to, rev: graph[to].length, cap, cost };
+    const bwd: McmfEdge = { to: from, rev: graph[from].length, cap: 0, cost: -cost };
+    graph[from].push(fwd);
+    graph[to].push(bwd);
+    return fwd;
+  };
+
+  for (let ei = 0; ei < n; ei++) {
+    addEdge(SRC, 1 + ei, 1, 0);
+  }
+  for (let ti = 0; ti < m; ti++) {
+    addEdge(1 + n + ti, SNK, 1, 0);
+  }
+
+  const candidateEdges: Array<{
+    ei: number;
+    ti: number;
+    signedBeatDiff: number;
+    edge: McmfEdge;
+  }> = [];
+
+  for (let ei = 0; ei < n; ei++) {
+    for (let ti = 0; ti < m; ti++) {
       const signedBeatDiff = tapBeats[ti] - expectedOnsets[ei];
       const absBeatDiff = Math.abs(signedBeatDiff);
-      if (absBeatDiff <= hitWindowBeats) {
-        pairs.push({ expIdx: ei, tapIdx: ti, absBeatDiff, signedBeatDiff });
+      if (absBeatDiff <= hitWindowBeats + 1e-9) {
+        const scaledCost = Math.round(absBeatDiff * 1_000_000);
+        const edge = addEdge(1 + ei, 1 + n + ti, 1, scaledCost);
+        candidateEdges.push({ ei, ti, signedBeatDiff, edge });
       }
     }
   }
-  pairs.sort((a, b) => {
-    if (Math.abs(a.absBeatDiff - b.absBeatDiff) > 1e-6) return a.absBeatDiff - b.absBeatDiff;
-    return a.expIdx - b.expIdx;
-  });
 
-  const matchedExp = new Map<number, { tapIdx: number; signedBeatDiff: number }>();
-  const usedTaps = new Set<number>();
-  for (const pair of pairs) {
-    if (matchedExp.has(pair.expIdx) || usedTaps.has(pair.tapIdx)) continue;
-    matchedExp.set(pair.expIdx, { tapIdx: pair.tapIdx, signedBeatDiff: pair.signedBeatDiff });
-    usedTaps.add(pair.tapIdx);
+  // Successive Shortest Augmenting Path (SPFA): maximizes match count first, then minimizes sum of |offset|.
+  const dist = new Array<number>(numNodes);
+  const parentNode = new Array<number>(numNodes);
+  const parentEdgeIdx = new Array<number>(numNodes);
+  const inQueue = new Array<boolean>(numNodes);
+
+  while (true) {
+    dist.fill(Number.POSITIVE_INFINITY);
+    parentNode.fill(-1);
+    parentEdgeIdx.fill(-1);
+    inQueue.fill(false);
+
+    dist[SRC] = 0;
+    const queue: number[] = [SRC];
+    inQueue[SRC] = true;
+
+    for (let head = 0; head < queue.length; head++) {
+      const u = queue[head];
+      inQueue[u] = false;
+      const edges = graph[u];
+      for (let idx = 0; idx < edges.length; idx++) {
+        const e = edges[idx];
+        if (e.cap <= 0) continue;
+        const nextDist = dist[u] + e.cost;
+        if (nextDist < dist[e.to]) {
+          dist[e.to] = nextDist;
+          parentNode[e.to] = u;
+          parentEdgeIdx[e.to] = idx;
+          if (!inQueue[e.to]) {
+            queue.push(e.to);
+            inQueue[e.to] = true;
+          }
+        }
+      }
+    }
+
+    if (!Number.isFinite(dist[SNK])) break;
+
+    let v = SNK;
+    while (v !== SRC) {
+      const u = parentNode[v];
+      const e = graph[u][parentEdgeIdx[v]];
+      e.cap -= 1;
+      graph[v][e.rev].cap += 1;
+      v = u;
+    }
   }
+
+  for (const item of candidateEdges) {
+    if (item.edge.cap === 0) {
+      matchedExp.set(item.ei, {
+        tapIdx: item.ti,
+        signedBeatDiff: item.signedBeatDiff,
+      });
+      usedTaps.add(item.ti);
+    }
+  }
+
   return { matchedExp, usedTaps };
 }
 

@@ -1,0 +1,124 @@
+=== COMMAND: npm audit fix (no --force) ===
+=== TIMESTAMP: 2026-12-22T16:18:38Z ===
+
+added 34 packages, removed 19 packages, changed 12 packages, and audited 555 packages in 12s
+
+148 packages are looking for funding
+  run `npm fund` for details
+
+# npm audit report
+
+glob  9.0.0 - 13.0.7
+Severity: moderate
+Glob: AbortSignal cancellation bypass allows post-timeout filesystem traversal - https://github.com/advisories/GHSA-3g3m-2fjr-6pw4
+Depends on vulnerable versions of minimatch
+fix available via `npm audit fix --force`
+Will install vite-plugin-pwa@1.1.0, which is a breaking change
+node_modules/glob
+  workbox-build  >=7.4.0
+  Depends on vulnerable versions of glob
+  node_modules/workbox-build
+    vite-plugin-pwa  >=1.2.0
+    Depends on vulnerable versions of workbox-build
+    node_modules/vite-plugin-pwa
+
+minimatch  7.0.0 - 11.0.7
+Severity: moderate
+minimatch has potential denial of service via globparts amplification - https://github.com/advisories/GHSA-g3hv-75wg-m249
+minimatch: minimatch.escape() output matches more or less than the literal input - https://github.com/advisories/GHSA-c859-jr93-m5j4
+fix available via `npm audit fix --force`
+Will install vite-plugin-pwa@1.1.0, which is a breaking change
+node_modules/minimatch
+
+plist  <5.0.1
+Severity: high
+plist has uncontrolled recursion in its binary property-list parser - https://github.com/advisories/GHSA-rwwr-mcmf-whxp
+fix available via `npm audit fix --force`
+Will install @capacitor/cli@0.0.113, which is a breaking change
+node_modules/plist
+  @capacitor/cli  >=1.0.0-alpha.0
+  Depends on vulnerable versions of native-run
+  Depends on vulnerable versions of plist
+  Depends on vulnerable versions of xcode
+  node_modules/@capacitor/cli
+  native-run  >=1.1.0
+  Depends on vulnerable versions of plist
+  node_modules/native-run
+  simple-plist  *
+  Depends on vulnerable versions of plist
+  node_modules/simple-plist
+    xcode  >=0.8.3
+    Depends on vulnerable versions of simple-plist
+    node_modules/xcode
+
+9 vulnerabilities (4 moderate, 5 high)
+
+To address all issues (including breaking changes), run:
+  npm audit fix --force
+
+=== EXIT CODE (npm audit fix): 1 ===
+
+=== COMMAND: npm audit ===
+# npm audit report
+
+glob  9.0.0 - 13.0.7
+Severity: moderate
+Glob: AbortSignal cancellation bypass allows post-timeout filesystem traversal - https://github.com/advisories/GHSA-3g3m-2fjr-6pw4
+Depends on vulnerable versions of minimatch
+fix available via `npm audit fix --force`
+Will install vite-plugin-pwa@1.1.0, which is a breaking change
+node_modules/glob
+  workbox-build  >=7.4.0
+  Depends on vulnerable versions of glob
+  node_modules/workbox-build
+    vite-plugin-pwa  >=1.2.0
+    Depends on vulnerable versions of workbox-build
+    node_modules/vite-plugin-pwa
+
+minimatch  7.0.0 - 11.0.7
+Severity: moderate
+minimatch has potential denial of service via globparts amplification - https://github.com/advisories/GHSA-g3hv-75wg-m249
+minimatch: minimatch.escape() output matches more or less than the literal input - https://github.com/advisories/GHSA-c859-jr93-m5j4
+fix available via `npm audit fix --force`
+Will install vite-plugin-pwa@1.1.0, which is a breaking change
+node_modules/minimatch
+
+plist  <5.0.1
+Severity: high
+plist has uncontrolled recursion in its binary property-list parser - https://github.com/advisories/GHSA-rwwr-mcmf-whxp
+fix available via `npm audit fix --force`
+Will install @capacitor/cli@0.0.113, which is a breaking change
+node_modules/plist
+  @capacitor/cli  >=1.0.0-alpha.0
+  Depends on vulnerable versions of native-run
+  Depends on vulnerable versions of plist
+  Depends on vulnerable versions of xcode
+  node_modules/@capacitor/cli
+  native-run  >=1.1.0
+  Depends on vulnerable versions of plist
+  node_modules/native-run
+  simple-plist  *
+  Depends on vulnerable versions of plist
+  node_modules/simple-plist
+    xcode  >=0.8.3
+    Depends on vulnerable versions of simple-plist
+    node_modules/xcode
+
+9 vulnerabilities (4 moderate, 5 high)
+
+To address all issues (including breaking changes), run:
+  npm audit fix --force
+
+=== EXIT CODE (npm audit): 1 ===
+
+=== COMMAND: npm audit --omit=dev ===
+found 0 vulnerabilities
+
+=== EXIT CODE (npm audit --omit=dev): 0 ===
+
+=== VERSION CHECK (package.json & package-lock.json) ===
+package.json vite-plugin-pwa: ^2.0.0
+package.json @capacitor/cli: ^8.7.1
+lock vite-plugin-pwa: 2.0.0
+lock @capacitor/cli: 8.7.1
+lock cross-spawn: 7.1.2

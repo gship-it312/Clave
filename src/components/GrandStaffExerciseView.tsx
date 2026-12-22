@@ -8,6 +8,7 @@ import { midiToNoteName } from '../utils/musicTheory';
 import { GrandStaffView } from './GrandStaffView';
 import { PianoKeyboard } from './PianoKeyboard';
 import { PracticeWorkspace } from './PracticeWorkspace';
+import type { PracticeTransportState } from '../learning/practiceNavigation';
 
 interface GrandStaffExerciseViewProps {
   exercise: GeneratedExercise;
@@ -29,6 +30,7 @@ interface GrandStaffExerciseViewProps {
   onSessionComplete: (record: PracticeSessionRecord) => void;
   onOpenLibrary: () => void;
   onNextExercise?: () => void;
+  onTransportStateChange?: (state: PracticeTransportState | null) => void;
 }
 
 export const GrandStaffExerciseView: React.FC<GrandStaffExerciseViewProps> = ({
@@ -49,6 +51,7 @@ export const GrandStaffExerciseView: React.FC<GrandStaffExerciseViewProps> = ({
   onSessionComplete,
   onOpenLibrary,
   onNextExercise,
+  onTransportStateChange,
 }) => {
   const [kbStartOctave, setKbStartOctave] = useState<number>(() => {
     const targetMidi = payload.expectedMidi ?? 60;
@@ -171,6 +174,7 @@ export const GrandStaffExerciseView: React.FC<GrandStaffExerciseViewProps> = ({
           onOpenLibrary={onOpenLibrary}
           showInstructionalKeyHighlights={showKeyHighlights}
           onToggleInstructionalKeyHighlights={onToggleKeyHighlights}
+          onTransportStateChange={onTransportStateChange}
         />
       </div>
     );

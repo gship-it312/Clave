@@ -104,6 +104,84 @@ export function downloadJsonFile(filename: string, jsonText: string): void {
   downloadTextBlob(filename, jsonText, 'application/json');
 }
 
+export function downloadBinaryBlob(
+  filename: string,
+  bytes: Uint8Array,
+  mimeType = 'application/octet-stream'
+): void {
+  const safeFilename = sanitizeExportFilename(filename);
+
+  if (Capacitor.isNativePlatform()) {
+    let binary = '';
+    for (let i = 0; i < bytes.length; i++) {
+      binary += String.fromCharCode(bytes[i]);
+    }
+    const base64 = typeof btoa === 'function' ? btoa(binary) : '';
+    const cachePath = `backups/${safeFilename}`;
+    void Filesystem.writeFile({
+      path: cachePath,
+      data: base64,
+      directory: Directory.Cache,
+      recursive: true,
+    })
+      .then(({ uri }) =>
+        Share.share({
+          title: safeFilename,
+          files: [uri],
+          dialogTitle: 'Save or share Clave file',
+        })
+      )
+      .catch((err) => {
+        recordLocalDiagnostic({
+          kind: 'export',
+          location: 'downloadBinaryBlob.native',
+          message: `Failed to export binary ${safeFilename}`,
+          error: err,
+        });
+      });
+    return;
+  }
+
+  const copy = new Uint8Array(bytes.byteLength);
+  copy.set(bytes);
+  const blob = new Blob([copy], { type: mimeType });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = safeFilename;
+  a.rel = 'noopener';
+  if (a.style) {
+    a.style.display = 'none';
+  }
+  let appended = false;
+  try {
+    if (document.body && typeof document.body.appendChild === 'function') {
+      document.body.appendChild(a);
+      appended = true;
+    }
+    a.click();
+  } finally {
+    if (appended) {
+      try {
+        if (a.parentNode && typeof a.parentNode.removeChild === 'function') {
+          a.parentNode.removeChild(a);
+        } else if (typeof a.remove === 'function') {
+          a.remove();
+        }
+      } catch {
+        // Ignore DOM cleanup errors
+      }
+    }
+    setTimeout(() => {
+      try {
+        URL.revokeObjectURL(url);
+      } catch {
+        // Ignore revocation errors
+      }
+    }, OBJECT_URL_REVOKE_DELAY_MS);
+  }
+}
+
 export function downloadProgressBackup(): void {
   const json = exportProgressJson();
   const filename = `clave-progress-${new Date().toISOString().slice(0, 10)}.json`;

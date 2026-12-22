@@ -1,5 +1,5 @@
 import { NoteEvent, Piece } from '../../../types/music';
-import { computeExerciseFingerprint, computeExerciseId } from '../exerciseRegistry';
+import { computeExerciseFingerprint, computeExerciseId } from '../exerciseIdentity';
 import {
   ExerciseGeneratorConfig,
   ExerciseGeneratorDefinition,
@@ -157,9 +157,10 @@ export const pedalingExerciseGenerator: ExerciseGeneratorDefinition = {
       sustainWindows,
       expectedNotes: notes,
       recommendedMode: 'flow',
-      requiresPhysicalHardwareVerification: true,
+      cc64HardwareTested: true,
+      measuresHalfPedalAndFootTechnique: false,
       hardwareBoundaryNote:
-        'Evaluates MIDI CC64 binary sustain transitions around the user threshold; physical hardware QA is required before enabling learner mastery promotion, and half-pedal acoustic resonance depth or ankle posture cannot be measured over Web MIDI.',
+        'MIDI CC64 hardware tested; evaluates binary sustain transitions around your threshold, while half-pedal depth, acoustic resonance, and foot technique are not measured.',
     };
 
     const id = computeExerciseId({

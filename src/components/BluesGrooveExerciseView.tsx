@@ -11,6 +11,7 @@ import {
 import { BLUES_SCALE_SPECS } from '../learning/exercise/harmonyTheory';
 import { NoteAttempt, PracticeSessionRecord } from '../types/music';
 import { PracticeWorkspace } from './PracticeWorkspace';
+import type { PracticeTransportState } from '../learning/practiceNavigation';
 
 interface BluesGrooveExerciseViewProps {
   exercise: GeneratedExercise;
@@ -30,6 +31,7 @@ interface BluesGrooveExerciseViewProps {
   onSessionComplete: (record: PracticeSessionRecord) => void;
   onOpenLibrary: () => void;
   onNextExercise?: () => void;
+  onTransportStateChange?: (state: PracticeTransportState | null) => void;
 }
 
 function isBluesOutcome(
@@ -54,6 +56,7 @@ export const BluesGrooveExerciseView: React.FC<BluesGrooveExerciseViewProps> = (
   onSessionComplete,
   onOpenLibrary,
   onNextExercise,
+  onTransportStateChange,
 }) => {
   if (!exercise.piece) return null;
   const spec = BLUES_SCALE_SPECS[payload.bluesKeyId];
@@ -150,6 +153,7 @@ export const BluesGrooveExerciseView: React.FC<BluesGrooveExerciseViewProps> = (
         onOpenLibrary={onOpenLibrary}
         showInstructionalKeyHighlights={showKeyHighlights}
         onToggleInstructionalKeyHighlights={onToggleKeyHighlights}
+        onTransportStateChange={onTransportStateChange}
       />
     </div>
   );

@@ -307,7 +307,7 @@ describe('Phase 10 WP 10.6: Two-Hand Coordination & Accompaniment Foundations', 
     assert.equal(lhOutcome.leftHandErrorCount, 1);
     assert.equal(lhOutcome.rightHandErrorCount, 0);
     assert.equal(lhOutcome.rightHandAccuracy, 1);
-    assert.ok(lhOutcome.leftHandAccuracy < 1);
+    assert.ok(lhOutcome.leftHandAccuracy !== null && lhOutcome.leftHandAccuracy < 1);
     assert.ok(lhOutcome.errorCategories.includes('wrong-pitch'));
     assert.match(lhOutcome.feedback, /left hand/i);
 

@@ -1,0 +1,715 @@
+import type { LessonPedagogicalMetadata } from '../learning/curriculumTypes';
+import { demoNotes, rhythmEv } from './lessonExtensionsHelpers';
+
+export const LESSON_EXTENSIONS_PART_1: Readonly<Record<string, LessonPedagogicalMetadata>> = {
+  'lesson-middle-c': {
+    overrideTitle: 'Finding Middle C & Black-Key Landmarks',
+    primaryDomain: 'A',
+    domains: ['A', 'B', 'D'],
+    levelId: 1,
+    difficultyBand: [1, 2],
+    disciplineStyle: 'literacy',
+    learningObjectives: [
+      'Locate every C on the keyboard using the two-black-key group landmark without counting from A.',
+      'Identify Middle C (C4) and place right-hand fingers 1–5 comfortably over C4–G4.',
+      'Distinguish high vs. low pitches by ear and create a 4-note melodic answer inside C4–G4.',
+    ],
+    pedagogicalRationale:
+      'Keyboard geography anchors every note you read and hear. Learning to spot two- and three-black-key landmarks first lets you find C and F instantly across any piano rather than memorizing isolated key positions.',
+    outcomeTags: ['black-key-landmarks', 'middle-c', 'rh-five-finger', 'pitch-direction', 'early-call-response'],
+    sections: [
+      {
+        id: 'mc-visual-keyboard',
+        kind: 'visual-audio-demo',
+        title: 'Keyboard Landmark Map: Two & Three Black Keys',
+        description:
+          'Notice how the black keys repeat in groups of 2 and 3. The white key immediately left of any pair of black keys is C. Listen to C4 and the C4–G4 five-finger span.',
+        visual: {
+          kind: 'keyboard',
+          startMidi: 48,
+          endMidi: 72,
+          highlightMidis: [60, 62, 64, 65, 67],
+          caption: 'C4 (Middle C) through G4 highlighted in the central octave.',
+        },
+        audioNotes: [60, 62, 64, 65, 67],
+        audioLabel: 'Hear C4–G4 Ascending',
+        comparison: {
+          labelA: 'Stepwise Up (C4 → G4)',
+          notesA: [60, 62, 64, 65, 67],
+          labelB: 'Low vs High Octave (C3 → C5)',
+          notesB: [48, 60, 72],
+          prompt: 'Compare stepping neighbors (C–D–E–F–G) against jumping an octave from low C3 to Middle C4 to C5.',
+        },
+      },
+      {
+        id: 'mc-guided-example',
+        kind: 'guided-example',
+        title: 'Worked Example: Finding Middle C Without Looking Down Forever',
+        steps: [
+          { label: '1. Group Scan', detail: 'Spot the pair of two black keys near the center brand mark of your piano.', demoNotes: [61, 63] },
+          { label: '2. Drop Left', detail: 'Slide your thumb (finger 1) immediately left off C#4 onto white key C4.', demoNotes: [60] },
+          { label: '3. Rest Fingers 1–5', detail: 'Let fingers 2, 3, 4, and 5 fall naturally onto D4, E4, F4, G4 without stretching.', demoNotes: [60, 62, 64, 65, 67] },
+        ],
+      },
+      {
+        id: 'mc-check-1',
+        kind: 'knowledge-check',
+        title: 'Quick Understanding Check',
+        check: {
+          id: 'mc-kc-black-key',
+          kind: 'keyboard-pick',
+          prompt: 'Tap Middle C (C4) on the keyboard below using the two-black-key landmark.',
+          isFormativeOnly: true,
+          requiredForCompletion: true,
+          targetMidi: 60,
+          acceptAnyOctave: false,
+          startMidi: 53,
+          endMidi: 72,
+          explanation: 'C4 sits directly to the left of the central two-black-key pair (C#4 / D#4).',
+        },
+      },
+      {
+        id: 'mc-create-1',
+        kind: 'activity',
+        activity: {
+          id: 'mc-act-create-answer',
+          type: 'create',
+          title: 'Early Creativity: Answer the Phrase in C4–G4',
+          instructions:
+            'After listening to a short opening call (C4–E4–D4), invent your own 4-to-6 note musical answer using only the C4–G4 white keys and end on C4 or G4.',
+          isOptional: true,
+          audioPromptNotes: [60, 64, 62],
+          minMidi: 60,
+          maxMidi: 67,
+          creativeConstraints: {
+            id: 'mc-create-c5finger',
+            prompt: 'Improvise a 4–6 note ending phrase inside C4–G4 landing on C or G.',
+            allowedPitchClasses: [0, 2, 4, 5, 7],
+            minNotes: 4,
+            maxNotes: 6,
+            minMidi: 60,
+            maxMidi: 67,
+            suggestedEndingPitchClasses: [0, 7],
+            minDistinctPitchClasses: 2,
+            scaleLabel: 'C4–G4 white keys (C, D, E, F, G)',
+          },
+          feedbackOnSuccess: 'Great musical phrasing! Many melodies work here as long as they fit the C4–G4 position and resolve cleanly.',
+        },
+      },
+      {
+        id: 'mc-safety',
+        kind: 'common-mistakes',
+        title: 'Common Mistakes & Comfortable Practice Habits',
+        items: [
+          {
+            mistake: 'Confusing C (left of 2 black keys) with F (left of 3 black keys).',
+            correction: 'Always count the black-key group first: 2 black keys = C, D, E; 3 black keys = F, G, A, B.',
+          },
+          {
+            mistake: 'Playing with collapsed flat fingers or pressing harder for louder sound.',
+            correction: 'Keep natural gently curved fingers and stay relaxed; digital MIDI checks note accuracy, not hand tension.',
+          },
+        ],
+        motorSafetyNote:
+          'Practice in short 2–5 minute focused rounds. Clave measures note pitches and timing—it cannot measure wrist tension or hand posture. Pause immediately if you notice stiffness or discomfort.',
+      },
+      {
+        id: 'mc-summary',
+        kind: 'summary-reflection',
+        title: 'Lesson Summary & Transfer Check',
+        takeaways: [
+          'Two-black-key pairs anchor C–D–E; Middle C is C4.',
+          'Finger numbers run 1 (thumb) to 5 (pinky) symmetrically on both hands.',
+        ],
+        reflectionQuestion: 'Can you locate C3, C4, and C5 with your eyes closed by feeling the pairs of black keys?',
+      },
+    ],
+    repertoireLinks: [
+      {
+        pieceId: 'etude-l1-landmarks-pulse',
+        role: 'apply',
+        title: 'Study Etude No. 1: Landmarks & Steady Pulse',
+        studyPrompt: 'Transfer black-key landmark awareness directly into this Level 1 study piece.',
+        focusBars: [1, 4],
+      },
+      {
+        pieceId: 'scale-c-major-1',
+        role: 'transfer',
+        title: 'C Major Scale (1 Octave)',
+        studyPrompt: 'Preview how C4–G4 connects upward into the full octave to C5.',
+        focusBars: [1, 2],
+      },
+    ],
+    independentTransferNote: 'Locate C2, C3, C4, C5, and F3 across the full keyboard with your eyes closed using only touch on black-key groups.',
+    assessmentPolicy: {
+      completionRule: 'Pass the Middle C check and play the C4–G4 guided drill with at least 70% accuracy.',
+      minimumDrillAccuracyPct: 70,
+      requiredKnowledgeCheckIds: ['mc-kc-black-key'],
+      separatesCompletionFromMastery: true,
+      measurableViaMidi: true,
+      assessmentBasis: 'partially-measurable',
+      honestMeasurementBounds: 'MIDI verifies pitch localization and timing precision; finger curvature, wrist release, and touch control are self-monitored.',
+      measurementNote: 'MIDI verifies pitch localization and note accuracy; comfortable hand balance requires self-awareness.',
+    },
+  },
+
+  'lesson-lh-bass': {
+    overrideTitle: 'Left-Hand Five-Finger Position (C3–G3)',
+    primaryDomain: 'B',
+    domains: ['B'],
+    levelId: 1,
+    difficultyBand: [1, 2],
+    disciplineStyle: 'technique',
+    learningObjectives: [
+      'Mirror finger numbering on the left hand (5 on C3 down to 1 on G3).',
+      'Control softer accompaniment tone balance in the lower register (C3–G3).',
+      'Recognize low-register pitch movement by ear and follow bass root motion.',
+    ],
+    pedagogicalRationale:
+      'Because hands mirror each other anatomically, left-hand finger numbers ascend from pinky (5) to thumb (1) going left-to-right. Building left-hand ease early prevents right-hand dominance later.',
+    outcomeTags: ['lh-five-finger', 'mirror-fingering', 'low-register-balance'],
+    sections: [
+      {
+        id: 'lh-visual',
+        kind: 'visual-audio-demo',
+        title: 'Left-Hand Mirror Fingering (C3–G3)',
+        description:
+          'Notice that in the left hand, 5 (pinky) rests on C3 while 1 (thumb) rests on G3—the mirror image of your right hand.',
+        visual: {
+          kind: 'keyboard',
+          startMidi: 45,
+          endMidi: 62,
+          highlightMidis: [48, 50, 52, 53, 55],
+          caption: 'Left-hand 5–4–3–2–1 spans C3–D3–E3–F3–G3.',
+        },
+        audioNotes: [48, 50, 52, 53, 55],
+        audioLabel: 'Hear C3–G3 Bass Anchor',
+      },
+      {
+        id: 'lh-check',
+        kind: 'knowledge-check',
+        title: 'Mirror Fingering Check',
+        check: {
+          id: 'lh-kc-finger',
+          kind: 'multiple-choice',
+          prompt: 'When your left hand rests in C3–G3 five-finger position, which finger rests on C3?',
+          isFormativeOnly: true,
+          requiredForCompletion: true,
+          options: [
+            { id: 'a', label: 'Finger 1 (Thumb)' },
+            { id: 'b', label: 'Finger 3 (Middle)' },
+            { id: 'c', label: 'Finger 5 (Pinky)' },
+          ],
+          correctOptionId: 'c',
+          explanation: 'Your hands mirror each other: pinky (5) sits on the lowest key C3 and thumb (1) sits on G3.',
+        },
+      },
+      {
+        id: 'lh-mistake',
+        kind: 'common-mistakes',
+        title: 'Common Mistakes & Bass Clef Note',
+        items: [
+          {
+            mistake: 'Reversing left-hand fingers and trying to put thumb (1) on C3.',
+            correction: 'Hold both hands out palms down: both thumbs (1) point inward toward the middle of the body.',
+          },
+          {
+            mistake: 'Playing low C3–G3 without reading Bass Clef yet.',
+            correction: 'Use keyboard position cues now, and prepare for Level 2 Bass Clef reading.',
+          },
+        ],
+        motorSafetyNote:
+          'The 4th and 5th fingers are naturally less independent; avoid forcing high finger lifts or stiff wrists. Keep repetitions brief and relaxed.',
+      },
+      {
+        id: 'lh-summary',
+        kind: 'summary-reflection',
+        title: 'Summary',
+        takeaways: [
+          'Left-hand C position places 5 on C3 and 1 on G3.',
+          'Steady, lighter left-hand touch leaves room for right-hand melodies.',
+        ],
+        reflectionQuestion: 'Did finger 4 (D3) or 5 (C3) feel heavier to lift cleanly than fingers 1–2?',
+      },
+    ],
+    repertoireLinks: [
+      {
+        pieceId: 'etude-l1-landmarks-pulse',
+        role: 'apply',
+        title: 'Study Etude No. 1: Landmarks & Steady Pulse',
+        studyPrompt: 'Use calm left-hand C3–G3 bass weight beneath the right-hand motif.',
+      },
+    ],
+    independentTransferNote: 'Play mirrored C3–G3 five-finger patterns hands separately with an unforced, warm tone without watching your 5th finger.',
+    assessmentPolicy: {
+      completionRule: 'Pass the finger-mapping check and play the LH bass drill at >= 70% accuracy.',
+      minimumDrillAccuracyPct: 70,
+      requiredKnowledgeCheckIds: ['lh-kc-finger'],
+      separatesCompletionFromMastery: true,
+      measurableViaMidi: true,
+      assessmentBasis: 'partially-measurable',
+      honestMeasurementBounds: 'MIDI checks pitch order and velocity; hand arch, pinky support, and tension release are self-observed.',
+      measurementNote: 'MIDI verifies pitch order and velocity; physical hand arch is self-monitored.',
+    },
+  },
+
+  'lesson-two-hands-unison': {
+    overrideTitle: 'Two Hands in Parallel & Contrary Motion',
+    primaryDomain: 'B',
+    domains: ['B'],
+    levelId: 3,
+    difficultyBand: [2, 3],
+    disciplineStyle: 'technique',
+    learningObjectives: [
+      'Align both hands one octave apart (RH C4–G4, LH C3–G3) in parallel motion.',
+      'Strike simultaneous octaves cleanly without rolling ("flamming") one hand late.',
+      'Hear unison octave blend versus staggered arrival.',
+    ],
+    pedagogicalRationale:
+      'Playing the same melody two hands apart develops inter-hand timing symmetry before you split hands into independent rhythms and harmony.',
+    outcomeTags: ['parallel-octaves', 'simultaneous-onset', 'two-hand-balance'],
+    sections: [
+      {
+        id: 'thu-demo',
+        kind: 'visual-audio-demo',
+        title: 'Parallel Motion: Same Letters, Different Fingers',
+        description:
+          'Both hands play C–D–E–F–G at the exact same moment, one octave apart. Notice that finger numbers move in opposite numbers (RH 1→5 while LH 5→1).',
+        visual: {
+          kind: 'keyboard',
+          startMidi: 48,
+          endMidi: 72,
+          highlightMidis: [48, 55, 60, 67],
+          caption: 'LH C3–G3 paired with RH C4–G4.',
+        },
+        audioNotes: [48, 60],
+        audioAsChord: true,
+        audioLabel: 'Hear Clean C3+C4 Octave Blend',
+      },
+      {
+        id: 'thu-check',
+        kind: 'knowledge-check',
+        title: 'Finger Symmetry Check',
+        check: {
+          id: 'thu-kc-sym',
+          kind: 'multiple-choice',
+          requiredForCompletion: true,
+          prompt: 'When both hands play E together in C position (E3 and E4), which fingers strike the keys?',
+          isFormativeOnly: true,
+          options: [
+            { id: 'a', label: 'Right 3 and Left 3' },
+            { id: 'b', label: 'Right 3 and Left 2' },
+            { id: 'c', label: 'Right 1 and Left 5' },
+          ],
+          correctOptionId: 'a',
+          explanation: 'E sits squarely under the middle finger (3) in both hands during C position!',
+        },
+      },
+      {
+        id: 'thu-mistakes',
+        kind: 'common-mistakes',
+        title: 'Common Mistakes & Coordination Cues',
+        items: [
+          {
+            mistake: 'One hand lands a fraction of a beat late (split attack).',
+            correction: 'Slow the tempo way down and hear a single unified attack on every beat.',
+          },
+          {
+            mistake: 'Watching only the right hand and guessing with the left.',
+            correction: 'Look between both hands before the measure starts and verify C3 and C4 before pressing down.',
+          },
+        ],
+        motorSafetyNote: 'Short bursts of 4 bars with a brief release between repetitions help timing lock in without tension.',
+      },
+      {
+        id: 'thu-summary',
+        kind: 'summary-reflection',
+        title: 'Summary',
+        takeaways: [
+          'Parallel octaves sound clean when both hands release and land together.',
+          'Finger 3 aligns on E in both hands, while 1/5 mirror each other.',
+        ],
+        reflectionQuestion: 'Could you keep your left hand slightly softer than your right hand on the sustained ending C?',
+      },
+    ],
+    repertoireLinks: [
+      {
+        pieceId: 'etude-l3-two-hand-study',
+        role: 'apply',
+        title: 'Level 3 Two-Hand Coordination Study',
+        studyPrompt: 'Keep both hands releasing and landing together in this grand-staff coordination study.',
+      },
+    ],
+    independentTransferNote: 'Mirror short 5-note contrary-motion patterns from C3/C4 outward at slow tempo with relaxed shoulders.',
+    assessmentPolicy: {
+      completionRule: 'Answer the finger symmetry check and complete the unison drill at >= 70% accuracy.',
+      minimumDrillAccuracyPct: 70,
+      requiredKnowledgeCheckIds: ['thu-kc-sym'],
+      separatesCompletionFromMastery: true,
+      measurableViaMidi: true,
+      assessmentBasis: 'objective',
+      honestMeasurementBounds: 'MIDI onset timestamps verify simultaneous octave synchronization; wrist relaxation and even finger weight remain self-observed.',
+      measurementNote: 'MIDI onset timestamps verify simultaneous hand synchronization.',
+    },
+  },
+
+  'lesson-treble-clef': {
+    overrideTitle: 'Treble Clef Landmarks: Lines & Spaces',
+    primaryDomain: 'A',
+    domains: ['A'],
+    levelId: 2,
+    difficultyBand: [2, 3],
+    disciplineStyle: 'literacy',
+    learningObjectives: [
+      'Identify the G-clef curl wrapping around the second line (G4).',
+      'Read lines (E4–G4–B4–D5–F5) and spaces (F4–A4–C5–E5) by landmark and step/skip intervals.',
+      'Translate treble-clef notation immediately onto piano keys without writing letter names.',
+    ],
+    pedagogicalRationale:
+      'Treble clef anchors right-hand melodies. Combining anchor notes (Middle C4, G4 on the clef curl, C5 third space) with step-or-skip reading builds real fluency faster than mnemonics alone.',
+    outcomeTags: ['treble-clef', 'g-clef-landmark', 'lines-and-spaces', 'step-vs-skip'],
+    sections: [
+      {
+        id: 'tc-visual-staff',
+        kind: 'visual-audio-demo',
+        title: 'Treble Staff Landmarks: E4–G4–B4–D5–F5 & F4–A4–C5–E5',
+        description:
+          'Observe how notes alternate line-space-line-space as they rise stepwise up the keyboard. Line 2 is always G4 where the treble clef spirals.',
+        visual: {
+          kind: 'staff',
+          clef: 'treble',
+          notes: demoNotes('tc-vis', [
+            [60, 0, 1, 'right', 1],
+            [64, 1, 1, 'right', 3],
+            [67, 2, 1, 'right', 5],
+            [71, 3, 1, 'right'],
+            [72, 4, 2, 'right'],
+          ]),
+          caption: 'C4 (ledger line), E4 (line 1), G4 (line 2), B4 (line 3), and C5 (space 3).',
+        },
+        audioNotes: [60, 64, 67, 71, 72],
+        audioLabel: 'Hear Landmark Notes C4–E4–G4–B4–C5',
+      },
+      {
+        id: 'tc-guided',
+        kind: 'guided-example',
+        title: 'Worked Example: Reading by Step & Skip Instead of Slow Counting',
+        steps: [
+          { label: '1. Spot G4', detail: 'The treble clef spiral circles line 2 — that line is always G4.', demoNotes: [67] },
+          { label: '2. Line-to-Space = Step', detail: 'Moving from G4 (line 2) up to the next space lands directly on A4.', demoNotes: [67, 69] },
+          { label: '3. Line-to-Line = Skip', detail: 'Moving from E4 (line 1) to G4 (line 2) skips F4 — a skip of a 3rd on the keys.', demoNotes: [64, 67] },
+        ],
+      },
+      {
+        id: 'tc-check',
+        kind: 'knowledge-check',
+        title: 'Treble Landmark Check',
+        check: {
+          id: 'tc-kc-gline',
+          kind: 'multiple-choice',
+          prompt: 'Which note sits on the second line from the bottom (circled by the treble clef curl)?',
+          isFormativeOnly: true,
+          requiredForCompletion: true,
+          options: [
+            { id: 'e4', label: 'E4' },
+            { id: 'f4', label: 'F4' },
+            { id: 'g4', label: 'G4' },
+            { id: 'a4', label: 'A4' },
+          ],
+          correctOptionId: 'g4',
+          explanation: 'The Treble Clef is historically a stylized letter G whose spiral wraps around G4 (line 2).',
+        },
+      },
+      {
+        id: 'tc-activity',
+        kind: 'activity',
+        activity: {
+          id: 'tc-act-find-c5',
+          type: 'identify',
+          title: 'Locate the Third-Space Landmark (C5)',
+          instructions: 'Find and tap C5 (Treble C, third space from the bottom) on the keyboard.',
+          requiredForCompletion: true,
+          targetMidis: [72],
+          requireExactOctave: true,
+          minMidi: 60,
+          maxMidi: 79,
+          feedbackOnSuccess: 'Spot on — C5 sits one octave above Middle C in the third space of the treble staff.',
+        },
+      },
+      {
+        id: 'tc-mistakes',
+        kind: 'common-mistakes',
+        title: 'Common Reading Traps',
+        items: [
+          {
+            mistake: 'Counting every single line from E-G-B-D-F on every note.',
+            correction: 'Lock in three visual anchors (C4, G4, C5) and read neighbors up or down by step/skip.',
+          },
+          {
+            mistake: 'Playing C5 when reading C4 or vice versa.',
+            correction: 'C4 sits on its own ledger line below the staff; C5 sits inside space 3.',
+          },
+        ],
+      },
+      {
+        id: 'tc-summary',
+        kind: 'summary-reflection',
+        title: 'Summary',
+        takeaways: [
+          'Treble Clef = G Clef (line 2 = G4).',
+          'Line-to-space moves by step; line-to-line or space-to-space skips one key.',
+        ],
+        reflectionQuestion: 'Which landmark note do you recognize fastest right now: C4, G4, or C5?',
+      },
+    ],
+    repertoireLinks: [
+      {
+        pieceId: 'etude-l2-first-melodies',
+        role: 'apply',
+        title: 'Study Etude No. 2: First Notated Melodies',
+        studyPrompt: 'Read the opening treble-clef line cleanly using your C4, G4, and C5 landmarks.',
+      },
+    ],
+    independentTransferNote: 'Read unfamiliar 4-bar treble melodies in C4–G5 without writing letter names above the staff.',
+    assessmentPolicy: {
+      completionRule: 'Pass the landmark check, locate C5, and play the treble reading drill at >= 75% accuracy.',
+      minimumDrillAccuracyPct: 75,
+      requiredKnowledgeCheckIds: ['tc-kc-gline'],
+      requiredActivityIds: ['tc-act-find-c5'],
+      separatesCompletionFromMastery: true,
+      measurableViaMidi: true,
+      assessmentBasis: 'partially-measurable',
+      honestMeasurementBounds: 'MIDI verifies exact pitch and octave accuracy; eye-tracking across upcoming measures is developed by reading ahead.',
+      measurementNote: 'True treble reading fluency is tracked separately across varied drills in Skill Map.',
+    },
+  },
+
+  'lesson-bass-clef': {
+    overrideTitle: 'Bass Clef Landmarks & Lower Register',
+    primaryDomain: 'A',
+    domains: ['A'],
+    levelId: 2,
+    difficultyBand: [2, 4],
+    disciplineStyle: 'literacy',
+    learningObjectives: [
+      'Use the F-clef dots to lock in F3 (fourth line from the bottom) instantly.',
+      'Read bass-staff landmarks (G2, C3, F3, A3) and connect Middle C4 across both staves.',
+      'Translate bass-clef notes onto the left hand while keeping register awareness clear.',
+    ],
+    pedagogicalRationale:
+      'Bass clef (F clef) anchors left-hand notes across the lower register. Using F3 between the two clef dots and C3 in the second space lets you read bass patterns by landmark and interval.',
+    outcomeTags: ['bass-clef', 'f-clef-landmark', 'lower-register', 'bass-reading'],
+    sections: [
+      {
+        id: 'bc-visual',
+        kind: 'visual-audio-demo',
+        title: 'F-Clef & Bass Staff Landmarks (C3 → F3 → C4)',
+        description:
+          'The two dots of the bass clef bracket the 4th line from the bottom: F3. Notice how Middle C4 hovers directly above the top line (A3) on a short ledger line.',
+        visual: {
+          kind: 'staff',
+          clef: 'bass',
+          notes: demoNotes('bc-vis', [
+            [48, 0, 1, 'left', 5],
+            [53, 1, 1, 'left', 2],
+            [55, 2, 1, 'left', 1],
+            [57, 3, 1, 'left'],
+            [60, 4, 2, 'left'],
+          ]),
+          caption: 'C3 (space 2), F3 (line 4 between clef dots), G3 (space 4), A3 (line 5), and Middle C4 (ledger line above).',
+        },
+        audioNotes: [48, 53, 55, 57, 60],
+        audioLabel: 'Hear Bass Landmarks C3–C4',
+      },
+      {
+        id: 'bc-check',
+        kind: 'knowledge-check',
+        title: 'Bass Clef Landmark Check',
+        check: {
+          id: 'bc-kc-fline',
+          kind: 'multiple-choice',
+          prompt: 'Which note lies on line 4 right between the two dots of the Bass Clef?',
+          isFormativeOnly: true,
+          requiredForCompletion: true,
+          options: [
+            { id: 'c3', label: 'C3 (space 2)' },
+            { id: 'f3', label: 'F3 (line 4)' },
+            { id: 'a3', label: 'A3 (line 5)' },
+          ],
+          correctOptionId: 'f3',
+          explanation: 'The Bass Clef is an F-clef: its two dots bracket line 4 (F3), just a 5th below Middle C4.',
+        },
+      },
+      {
+        id: 'bc-act',
+        kind: 'activity',
+        activity: {
+          id: 'bc-act-c3',
+          type: 'identify',
+          title: 'Locate Bass C (C3) on the Keyboard',
+          instructions: 'Find and tap C3 (one octave below Middle C, sitting in bass space 2).',
+          requiredForCompletion: true,
+          targetMidis: [48],
+          requireExactOctave: true,
+          minMidi: 36,
+          maxMidi: 60,
+          feedbackOnSuccess: 'Correct — C3 is the second space up in Bass Clef and anchors left-hand five-finger C position.',
+        },
+      },
+      {
+        id: 'bc-mistakes',
+        kind: 'common-mistakes',
+        title: 'Common Mistakes',
+        items: [
+          {
+            mistake: 'Reading Bass Clef notes using Treble Clef letter names (e.g., playing C3 as A).',
+            correction: 'Spot the F-clef dots first. Anchor F3 on line 4 and C3 in space 2, then read steps and skips outward.',
+          },
+        ],
+      },
+      {
+        id: 'bc-summary',
+        kind: 'summary-reflection',
+        title: 'Summary',
+        takeaways: [
+          'Bass Clef = F Clef (dots around line 4 = F3).',
+          'C3 sits in space 2; Middle C sits one ledger line above the bass staff.',
+        ],
+        reflectionQuestion: 'Try tracing G2 (line 1) → C3 (space 2) → F3 (line 4) → C4 visually on the bass staff.',
+      },
+    ],
+    repertoireLinks: [
+      {
+        pieceId: 'etude-l2-first-melodies',
+        role: 'apply',
+        title: 'Study Etude No. 2: First Notated Melodies',
+        studyPrompt: 'Spot how left-hand bass anchors C3 and G2 support the treble melody.',
+      },
+    ],
+    independentTransferNote: 'Identify and play G2–C4 bass-staff notes at sight without reciting mnemonics from the bottom line.',
+    assessmentPolicy: {
+      completionRule: 'Pass the Bass Clef check, locate C3, and play the bass-to-treble bridge drill at >= 75% accuracy.',
+      minimumDrillAccuracyPct: 75,
+      requiredKnowledgeCheckIds: ['bc-kc-fline'],
+      requiredActivityIds: ['bc-act-c3'],
+      separatesCompletionFromMastery: true,
+      measurableViaMidi: true,
+      assessmentBasis: 'partially-measurable',
+      honestMeasurementBounds: 'MIDI verifies exact pitch and register; reading fluency across both hands is trained in Grand Staff lessons.',
+      measurementNote: 'Mastery of bass-clef reading develops through varied identification drills in Practice.',
+    },
+  },
+
+  'lesson-rhythm-pulse': {
+    overrideTitle: 'Basic Note Values & Rests: Whole, Half & Quarter',
+    primaryDomain: 'A',
+    domains: ['A', 'B'],
+    levelId: 2,
+    difficultyBand: [2, 3],
+    disciplineStyle: 'aural',
+    learningObjectives: [
+      'Subdivide steady 4/4 pulse mentally while playing quarter (1), half (2), and whole (4) notes and rests.',
+      'Hold sustained durations cleanly without cutting notes short before the beat completes.',
+      'Compare steady metronome pulse against rushing/dragging attacks by ear.',
+    ],
+    pedagogicalRationale:
+      'Pitch is only half of music; rhythm determines when sounds begin and how long they breathe. Holding a half or whole note full value and honoring rests prevents choppy phrasing.',
+    outcomeTags: ['steady-pulse', 'quarter-half-whole', 'duration-control'],
+    sections: [
+      {
+        id: 'rp-visual',
+        kind: 'visual-audio-demo',
+        title: 'Rhythm Notation: Quarter (1), Half (2), Whole (4) & Rests in 4/4',
+        description:
+          'A measure of 4/4 holds four quarter beats. Count "1 - 2 - 3 - 4" evenly inside your head even while a single half or whole note holds or a rest stays silent.',
+        visual: {
+          kind: 'rhythm',
+          timeSignature: [4, 4],
+          rhythmEvents: [
+            rhythmEv(0, 'quarter', 1, false, 0, 4),
+            rhythmEv(1, 'quarter', 1, false, 0, 4),
+            rhythmEv(2, 'half', 2, false, 0, 4),
+            rhythmEv(0, 'whole', 4, false, 1, 4),
+          ],
+          caption: 'Bar 1: Quarter + Quarter + Half (1+1+2 = 4). Bar 2: Whole note (4 beats).',
+        },
+        audioNotes: [60, 62, 64, 60],
+        audioLabel: 'Hear C–D–E–C Pulse Example',
+      },
+      {
+        id: 'rp-check',
+        kind: 'knowledge-check',
+        title: 'Beat Math Check',
+        check: {
+          id: 'rp-kc-beats',
+          kind: 'multiple-choice',
+          prompt: 'In 4/4 time, if a measure already has one half note and one quarter note, what remains to fill the bar?',
+          isFormativeOnly: true,
+          requiredForCompletion: true,
+          options: [
+            { id: 'q', label: '1 quarter note (or quarter rest)' },
+            { id: 'h', label: '1 half note' },
+            { id: 'w', label: '1 whole note' },
+          ],
+          correctOptionId: 'q',
+          explanation: 'A half note (2) + quarter note (1) totals 3 beats, leaving 1 beat for a quarter note or rest.',
+        },
+      },
+      {
+        id: 'rp-activity',
+        kind: 'activity',
+        activity: {
+          id: 'rp-act-echo',
+          type: 'listen-and-compare',
+          title: 'Pulse & Duration Awareness',
+          instructions: 'Listen to the steady 4-beat cadence and confirm why counting "1-2-3-4" continuously improves long-note timing.',
+          requiredForCompletion: true,
+          audioComparison: {
+            labelA: 'Stepping Quarters (4 notes)',
+            notesA: [60, 62, 64, 65],
+            labelB: 'Sustained Anchor (Half + Half)',
+            notesB: [60, 64],
+            prompt: 'Notice both spans occupy the same 4 beats even though Option B strikes fewer keys.',
+          },
+          choices: [
+            { id: 'count', label: 'Keep counting silent beats during half notes, whole notes, and rests' },
+            { id: 'speed', label: 'Release long notes early whenever the next measure looks crowded' },
+          ],
+          correctChoiceId: 'count',
+          feedbackOnSuccess: 'Exactly—internal beat subdivision keeps half and whole notes anchored to the tempo.',
+        },
+      },
+      {
+        id: 'rp-summary',
+        kind: 'summary-reflection',
+        title: 'Summary',
+        takeaways: [
+          'Quarter = 1 beat, Half = 2 beats, Whole = 4 beats in 4/4.',
+          'Release long notes cleanly right on the next beat or rest—never cut beats short.',
+        ],
+        reflectionQuestion: 'Did Tempo Flow feel steadier when counting "1-2-3-4" out loud?',
+      },
+    ],
+    repertoireLinks: [
+      {
+        pieceId: 'etude-l2-first-melodies',
+        role: 'apply',
+        title: 'Study Etude No. 2: First Notated Melodies',
+        studyPrompt: 'Hold half notes full 2-beat value and step quarter notes evenly against the pulse.',
+      },
+    ],
+    independentTransferNote: 'Count and tap quarter, half, and whole rhythms at two different tempos without speeding up on shorter notes.',
+    assessmentPolicy: {
+      completionRule: 'Pass the beat math check, complete the pulse comparison, and play the Tempo Flow pulse drill at >= 70% accuracy.',
+      minimumDrillAccuracyPct: 70,
+      requiredKnowledgeCheckIds: ['rp-kc-beats'],
+      requiredActivityIds: ['rp-act-echo'],
+      separatesCompletionFromMastery: true,
+      measurableViaMidi: true,
+      assessmentBasis: 'partially-measurable',
+      honestMeasurementBounds: 'MIDI timing checks onset placement accurately; deliberate rest releases and acoustic decay listening require careful ear attention.',
+      measurementNote: 'Timing stability is also evaluated across clap/tap and rhythm exercises.',
+    },
+  },
+
+};

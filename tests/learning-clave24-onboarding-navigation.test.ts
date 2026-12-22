@@ -64,9 +64,9 @@ describe('Clave v24: Beginner Onboarding, Landing View & Academy Navigation', ()
     withMockStorage(() => {
       assert.equal(hasDismissedOnboarding(), false);
       const html = renderToStaticMarkup(React.createElement(App));
-      assert.match(html, /Welcome to Clave onboarding/);
-      assert.match(html, /Learn piano step by step, starting from zero/);
-      assert.match(html, /Skip intro/);
+      assert.match(html, /Clave getting started guide/);
+      assert.match(html, /Keyboard geography: locate Middle C/);
+      assert.match(html, /Skip guide/);
       assert.doesNotMatch(html, /Primary navigation/);
     });
   });
@@ -75,7 +75,7 @@ describe('Clave v24: Beginner Onboarding, Landing View & Academy Navigation', ()
     withMockStorage(() => {
       markLessonCompleted('lesson-middle-c');
       const html = renderToStaticMarkup(React.createElement(App));
-      assert.doesNotMatch(html, /Welcome to Clave onboarding/);
+      assert.doesNotMatch(html, /Clave getting started guide/);
       assert.match(html, /Primary navigation/);
       assert.match(html, /Your practice for today/);
       assert.match(html, /Help/);
@@ -112,7 +112,7 @@ describe('Clave v24: Beginner Onboarding, Landing View & Academy Navigation', ()
         })
       );
       const html = renderToStaticMarkup(React.createElement(App));
-      assert.doesNotMatch(html, /Welcome to Clave onboarding/);
+      assert.doesNotMatch(html, /Clave getting started guide/);
       assert.match(html, /Your practice for today/);
     });
   });
@@ -125,7 +125,7 @@ describe('Clave v24: Beginner Onboarding, Landing View & Academy Navigation', ()
       assert.equal(storage.getItem(COMPLETED_LESSONS_KEY), null);
 
       const html = renderToStaticMarkup(React.createElement(App));
-      assert.doesNotMatch(html, /Welcome to Clave onboarding/);
+      assert.doesNotMatch(html, /Clave getting started guide/);
       assert.match(html, /Primary navigation/);
       assert.doesNotMatch(html, /Your practice for today/);
       assert.match(html, /Help/);
@@ -185,10 +185,18 @@ describe('Clave v24: Beginner Onboarding, Landing View & Academy Navigation', ()
       React.createElement(OnboardingFlow, {
         onStartLesson1: () => {},
         onSkip: () => {},
+        onChooseOwnStart: () => {},
       })
     );
     assert.match(onboardingHtml, /Step 1 of 3/);
-    assert.match(onboardingHtml, /Welcome/);
+    assert.match(onboardingHtml, /Keyboard geography: locate Middle C/);
+    assert.match(onboardingHtml, /Optional check: find Middle C \(C4\) on the keyboard below/);
+    assert.match(onboardingHtml, /Interactive one-octave keyboard from C4 to B4/);
+    assert.match(onboardingHtml, /continue without completing this check/);
+    assert.match(onboardingHtml, /pitch names and landmark descriptions always appear in text/);
+    assert.match(onboardingHtml, /Keyboard landmark → Find C4 → C4–G4 pattern \(Lesson 1\)/);
+    assert.doesNotMatch(onboardingHtml, /Middle C located/);
+    assert.doesNotMatch(onboardingHtml, /superstar|amazing|great job|well done/i);
 
     const closedHelpHtml = renderToStaticMarkup(
       React.createElement(HelpGuidePanel, {
@@ -210,7 +218,7 @@ describe('Clave v24: Beginner Onboarding, Landing View & Academy Navigation', ()
     assert.match(openHelpHtml, /Supported Input Methods/);
     assert.match(openHelpHtml, /Keyboard &amp; Feedback Colors/);
     assert.match(openHelpHtml, /Modes &amp; Scoring/);
-    assert.match(openHelpHtml, /Open Welcome Guide/);
+    assert.match(openHelpHtml, /Open Getting Started Guide/);
     assert.doesNotMatch(openHelpHtml, /inset-0/);
   });
 });

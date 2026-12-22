@@ -14,7 +14,7 @@ import {
   getTriadFingering,
 } from '../harmonyTheory';
 import { StaffClef } from '../musicalContracts';
-import { computeExerciseFingerprint, computeExerciseId } from '../exerciseRegistry';
+import { computeExerciseFingerprint, computeExerciseId } from '../exerciseIdentity';
 import {
   ChordAnswerPayload,
   ChordExerciseMode,

@@ -2,7 +2,11 @@ import React, { useState } from 'react';
 import { Download, Share, X } from 'lucide-react';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 
-export const PWAInstallButton: React.FC = () => {
+interface PWAInstallButtonProps {
+  compact?: boolean;
+}
+
+export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ compact = false }) => {
   const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
   const [showIOSGuide, setShowIOSGuide] = useState(false);
 
@@ -15,10 +19,12 @@ export const PWAInstallButton: React.FC = () => {
       <button
         type="button"
         onClick={install}
-        className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-3.5 py-2 text-xs font-medium text-white hover:bg-blue-700 transition-colors whitespace-nowrap shrink-0 min-h-[40px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+        className={`inline-flex items-center gap-2 rounded-lg bg-blue-600 text-xs font-medium text-white hover:bg-blue-700 transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
+          compact ? 'w-full px-2.5 lg:px-3 py-1.5 min-h-[34px]' : 'px-3.5 py-2 min-h-[40px]'
+        }`}
       >
-        <Download className="w-3.5 h-3.5" aria-hidden="true" />
-        Install App
+        <Download className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+        <span className="truncate">Install App</span>
       </button>
     );
   }
@@ -29,10 +35,12 @@ export const PWAInstallButton: React.FC = () => {
         <button
           type="button"
           onClick={() => setShowIOSGuide(true)}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-[#E4E7EC] dark:border-[#222938] bg-white dark:bg-[#131822] px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0 min-h-[40px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+          className={`inline-flex items-center gap-1.5 rounded-lg border border-[#E4E7EC] dark:border-[#222938] bg-white dark:bg-[#131822] text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
+            compact ? 'w-full px-2.5 lg:px-3 py-1.5 min-h-[34px]' : 'px-3 py-2 min-h-[40px]'
+          }`}
         >
-          <Share className="w-3.5 h-3.5" aria-hidden="true" />
-          Install Offline
+          <Share className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+          <span className="truncate">Install Offline</span>
         </button>
 
         {showIOSGuide && (

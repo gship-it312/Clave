@@ -361,6 +361,7 @@ export const RhythmNotationView: React.FC<RhythmNotationViewProps> = ({
 
   const innerContent = (
     <svg
+      data-musical-surface="true"
       viewBox={`0 0 ${totalWidth} ${totalHeight}`}
       className={
         compact

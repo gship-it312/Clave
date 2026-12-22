@@ -237,7 +237,7 @@ describe('WP 21.5: Sustain pedal (CC64) software pipeline, boundary & disconnect
           onSustainToggle: () => {},
         })
       );
-      assert.match(pedalingHtml, /Physical CC64 Verification Pending/);
+      assert.match(pedalingHtml, /MIDI CC64 Hardware Tested \(Half-Pedal &amp; Foot Technique Not Measured\)/);
     }
   });
 

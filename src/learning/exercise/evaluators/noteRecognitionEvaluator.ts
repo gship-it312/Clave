@@ -41,7 +41,7 @@ export function evaluateNoteRecognitionAnswer(
         responseMs,
         errorCategories: [],
         feedback: usedHint
-          ? `That was ${playedName} — well done using the landmark hint.`
+          ? `That was ${playedName} (with the landmark hint). Try locating it again without the hint.`
           : `That was the correct note (${playedName}).`,
       };
     }

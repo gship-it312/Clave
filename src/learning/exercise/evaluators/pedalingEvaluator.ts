@@ -21,7 +21,8 @@ export interface PedalingEvaluationOutcome extends ExerciseEvaluationOutcome {
   stuckPedalDetected: boolean;
   disconnectedMidExercise: boolean;
   transitions: PedalingTransitionResult[];
-  requiresPhysicalHardwareVerification: true;
+  cc64HardwareTested: true;
+  measuresHalfPedalAndFootTechnique: false;
   measurementNote: string;
 }
 
@@ -228,7 +229,7 @@ export function evaluatePedalingPerformance(
     feedback =
       'No damper-pedal input was observed. Connect a MIDI sustain pedal or use Spacebar/the pedal control while running the exercise — unobserved actions are not graded as failures.';
   } else if (correct) {
-    feedback = `Clean syncopated legato pedal transitions across all ${payload.bars} bars (${cleanTransitionCount}/${totalTransitions} clean). Note: physical hardware QA remains required before mastery promotion.`;
+    feedback = `Clean syncopated legato pedal transitions across all ${payload.bars} bars (${cleanTransitionCount}/${totalTransitions} clean). Evaluates binary CC64 transitions; half-pedal depth and pedal technique are not measured.`;
   } else if (blurCount > 0) {
     feedback = `Harmonic blur detected on ${blurCount} chord ${blurCount === 1 ? 'change' : 'changes'} — release the damper slightly earlier on the new chord attack before catching again.`;
   } else if (dryGapCount > 0) {
@@ -279,7 +280,8 @@ export function evaluatePedalingPerformance(
     stuckPedalDetected,
     disconnectedMidExercise,
     transitions,
-    requiresPhysicalHardwareVerification: true,
+    cc64HardwareTested: true,
+    measuresHalfPedalAndFootTechnique: false,
     measurementNote: payload.hardwareBoundaryNote,
   });
 }

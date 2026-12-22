@@ -13,7 +13,7 @@ interface PianoKeyboardProps {
   showTargetHighlights?: boolean;
   dockedToRoll?: boolean;
   onNoteOn: (midi: number, velocity?: number, source?: 'mouse' | 'touch' | 'midi' | 'qwerty') => void;
-  onNoteOff: (midi: number) => void;
+  onNoteOff: (midi: number, source?: 'mouse' | 'touch' | 'midi' | 'qwerty') => void;
 }
 
 export const PianoKeyboard: React.FC<PianoKeyboardProps> = React.memo(({
@@ -31,20 +31,20 @@ export const PianoKeyboard: React.FC<PianoKeyboardProps> = React.memo(({
 }) => {
   const liveActiveNotes = useActiveMidiNotes();
   const activeMidiNotes = activeMidiNotesProp ?? liveActiveNotes;
-  const pointerActiveMap = useRef<Map<number, number>>(new Map());
+  const pointerActiveMap = useRef<Map<number, { midi: number; source: 'mouse' | 'touch' }>>(new Map());
   const keyboardFocusedMidiRef = useRef<number | null>(null);
   const onNoteOffRef = useRef(onNoteOff);
   onNoteOffRef.current = onNoteOff;
 
   const releaseAllHeldPointers = useCallback(() => {
     if (pointerActiveMap.current.size > 0) {
-      for (const midi of pointerActiveMap.current.values()) {
-        onNoteOffRef.current(midi);
+      for (const entry of pointerActiveMap.current.values()) {
+        onNoteOffRef.current(entry.midi, entry.source);
       }
       pointerActiveMap.current.clear();
     }
     if (keyboardFocusedMidiRef.current !== null) {
-      onNoteOffRef.current(keyboardFocusedMidiRef.current);
+      onNoteOffRef.current(keyboardFocusedMidiRef.current, 'qwerty');
       keyboardFocusedMidiRef.current = null;
     }
   }, []);
@@ -79,17 +79,17 @@ export const PianoKeyboard: React.FC<PianoKeyboardProps> = React.memo(({
     } catch {
       // Ignore synthetic events without active pointer capture
     }
-    pointerActiveMap.current.set(e.pointerId, midi);
     const source = e.pointerType === 'mouse' ? 'mouse' : 'touch';
+    pointerActiveMap.current.set(e.pointerId, { midi, source });
     onNoteOn(midi, 96, source);
   };
 
   const handlePointerUp = (e: React.PointerEvent) => {
     e.preventDefault();
-    const midi = pointerActiveMap.current.get(e.pointerId);
-    if (midi !== undefined) {
+    const entry = pointerActiveMap.current.get(e.pointerId);
+    if (entry !== undefined) {
       pointerActiveMap.current.delete(e.pointerId);
-      onNoteOff(midi);
+      onNoteOff(entry.midi, entry.source);
     }
   };
 
@@ -105,14 +105,14 @@ export const PianoKeyboard: React.FC<PianoKeyboardProps> = React.memo(({
     if (e.key === 'Enter' && keyboardFocusedMidiRef.current === midi) {
       e.preventDefault();
       keyboardFocusedMidiRef.current = null;
-      onNoteOff(midi);
+      onNoteOff(midi, 'qwerty');
     }
   };
 
   const handleKeyBlur = (midi: number) => {
     if (keyboardFocusedMidiRef.current === midi) {
       keyboardFocusedMidiRef.current = null;
-      onNoteOff(midi);
+      onNoteOff(midi, 'qwerty');
     }
   };
 
@@ -126,6 +126,7 @@ export const PianoKeyboard: React.FC<PianoKeyboardProps> = React.memo(({
           ? 'rounded-b-2xl rounded-t-none border-t-0 pt-0'
           : 'rounded-2xl pt-1.5 sm:pt-2'
       }`}
+      data-musical-surface="true"
       role="group"
       aria-label="Interactive Piano Keyboard"
     >
@@ -166,16 +167,16 @@ export const PianoKeyboard: React.FC<PianoKeyboardProps> = React.memo(({
                 onKeyUp={(e) => handleKeyUp(e, midi)}
                 onBlur={() => handleKeyBlur(midi)}
                 aria-label={`Piano key ${noteName}`}
-                className={`relative flex-1 h-full rounded-b-lg border border-slate-300/80 dark:border-slate-400/50 flex flex-col justify-end items-center pb-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${bgClass}`}
+                className={`relative flex-1 min-w-0 overflow-hidden h-full rounded-b-lg border border-slate-300/80 dark:border-slate-400/50 flex flex-col justify-end items-center px-[1px] pb-2 transition-colors duration-75 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${bgClass}`}
               >
                 {qwerty && (
-                  <span className="text-[10px] font-mono font-semibold opacity-70 mb-0.5">
+                  <span className="text-[10px] font-mono font-semibold opacity-70 mb-0.5 truncate max-w-full">
                     {qwerty}
                   </span>
                 )}
                 {(showKeyLabels || isMiddleC || showTargetCue) && (
                   <span
-                    className={`text-[10px] font-mono tabular-nums leading-none ${
+                    className={`text-[9px] sm:text-[10px] font-mono tabular-nums leading-none truncate max-w-full ${
                       isMiddleC ? 'font-bold text-blue-700' : 'font-medium'
                     }`}
                   >
@@ -223,13 +224,13 @@ export const PianoKeyboard: React.FC<PianoKeyboardProps> = React.memo(({
               onBlur={() => handleKeyBlur(midi)}
               aria-label={`Piano key ${noteName}`}
               style={{ left: `${leftPct}%`, width: `${blackWidthPct}%` }}
-              className={`absolute top-0 h-[61%] z-20 rounded-b-md border shadow-sm flex flex-col justify-end items-center pb-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 ${bgClass}`}
+              className={`absolute top-0 h-[61%] z-20 overflow-hidden rounded-b-md border shadow-sm flex flex-col justify-end items-center pb-1.5 transition-colors duration-75 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 ${bgClass}`}
             >
               {qwerty && (
-                <span className="text-[9px] font-mono opacity-85 mb-0.5">{qwerty}</span>
+                <span className="text-[9px] font-mono opacity-85 mb-0.5 truncate max-w-full">{qwerty}</span>
               )}
               {(showKeyLabels || showTargetCue) && (
-                <span className="text-[9px] font-mono leading-none">{noteName.replace(/\d/, '')}</span>
+                <span className="text-[9px] font-mono leading-none truncate max-w-full">{noteName.replace(/\d/, '')}</span>
               )}
             </button>
           );

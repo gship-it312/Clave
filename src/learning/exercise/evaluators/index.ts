@@ -12,6 +12,7 @@ export type {
 } from './rhythmEvaluator';
 export {
   extractExpectedRhythmOnsets,
+  matchExpectedRhythmOnsets,
   evaluateRhythmPerformance,
   evaluateRhythmIdentification,
 } from './rhythmEvaluator';

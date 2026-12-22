@@ -1,6 +1,6 @@
 import { NoteEvent, Piece, PracticeHandFilter } from '../../../types/music';
 import { getBeatsPerMeasure } from '../../../utils/musicTheory';
-import { computeExerciseFingerprint, computeExerciseId } from '../exerciseRegistry';
+import { computeExerciseFingerprint, computeExerciseId } from '../exerciseIdentity';
 import {
   ExerciseGeneratorConfig,
   ExerciseGeneratorDefinition,

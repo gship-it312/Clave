@@ -8,6 +8,7 @@ import {
 import { CreativeStageNoteEvent } from '../../learning/creativeEvaluator';
 import { GeneratedExercise } from '../../learning/exercise/exerciseTypes';
 import { StructuredRhythmEvent } from '../../learning/exercise/musicalContracts';
+import type { PracticeTransportState } from '../../learning/practiceNavigation';
 import { SustainChangeEvent } from '../../midi/midiEventNormalizer';
 import { CreativePortfolioArtifact } from '../../storage/progressStore';
 import { NoteAttempt, Piece, PracticeSessionRecord } from '../../types/music';
@@ -50,6 +51,7 @@ export interface ExercisePayloadBodyProps {
   onSessionComplete: (record: PracticeSessionRecord) => void;
   onOpenLibrary: () => void;
   onNextExercise?: () => void;
+  onTransportStateChange?: (state: PracticeTransportState | null) => void;
   onExcerptExposed?: (exercise: GeneratedExercise) => void;
   onSaveCreativeArtifact?: (
     artifact: Omit<CreativePortfolioArtifact, 'createdAt' | 'updatedAt'>
@@ -130,6 +132,7 @@ export const ExercisePayloadBody: React.FC<ExercisePayloadBodyProps> = ({
   onSessionComplete,
   onOpenLibrary,
   onNextExercise,
+  onTransportStateChange,
   onExcerptExposed,
   onSaveCreativeArtifact,
   midiDeviceConnected,
@@ -250,6 +253,7 @@ export const ExercisePayloadBody: React.FC<ExercisePayloadBodyProps> = ({
           onOpenLibrary={onOpenLibrary}
           showInstructionalKeyHighlights={showKeyHighlights}
           onToggleInstructionalKeyHighlights={onToggleKeyHighlights}
+          onTransportStateChange={onTransportStateChange}
         />
       </div>
     );
@@ -304,6 +308,7 @@ export const ExercisePayloadBody: React.FC<ExercisePayloadBodyProps> = ({
         onSessionComplete={onSessionComplete}
         onOpenLibrary={onOpenLibrary}
         onNextExercise={onNextExercise}
+        onTransportStateChange={onTransportStateChange}
       />
     );
   }
@@ -363,6 +368,7 @@ export const ExercisePayloadBody: React.FC<ExercisePayloadBodyProps> = ({
         onSessionComplete={onSessionComplete}
         onOpenLibrary={onOpenLibrary}
         onNextExercise={onNextExercise}
+        onTransportStateChange={onTransportStateChange}
       />
     );
   }
@@ -385,6 +391,7 @@ export const ExercisePayloadBody: React.FC<ExercisePayloadBodyProps> = ({
         onSessionComplete={onSessionComplete}
         onOpenLibrary={onOpenLibrary}
         onNextExercise={onNextExercise}
+        onTransportStateChange={onTransportStateChange}
         onExcerptExposed={onExcerptExposed}
         isFirstAttempt={attemptIteration === 0 && (exercise.answerPayload.isFirstAttempt ?? true)}
       />
@@ -409,6 +416,7 @@ export const ExercisePayloadBody: React.FC<ExercisePayloadBodyProps> = ({
         onSessionComplete={onSessionComplete}
         onOpenLibrary={onOpenLibrary}
         onNextExercise={onNextExercise}
+        onTransportStateChange={onTransportStateChange}
       />
     );
   }
@@ -473,6 +481,7 @@ export const ExercisePayloadBody: React.FC<ExercisePayloadBodyProps> = ({
         onSessionComplete={onSessionComplete}
         onOpenLibrary={onOpenLibrary}
         onNextExercise={onNextExercise}
+        onTransportStateChange={onTransportStateChange}
       />
     );
   }
@@ -495,6 +504,7 @@ export const ExercisePayloadBody: React.FC<ExercisePayloadBodyProps> = ({
         onSessionComplete={onSessionComplete}
         onOpenLibrary={onOpenLibrary}
         onNextExercise={onNextExercise}
+        onTransportStateChange={onTransportStateChange}
       />
     );
   }
@@ -522,6 +532,7 @@ export const ExercisePayloadBody: React.FC<ExercisePayloadBodyProps> = ({
         onSessionComplete={onSessionComplete}
         onOpenLibrary={onOpenLibrary}
         onNextExercise={onNextExercise}
+        onTransportStateChange={onTransportStateChange}
       />
     );
   }
@@ -544,6 +555,7 @@ export const ExercisePayloadBody: React.FC<ExercisePayloadBodyProps> = ({
         onSessionComplete={onSessionComplete}
         onOpenLibrary={onOpenLibrary}
         onNextExercise={onNextExercise}
+        onTransportStateChange={onTransportStateChange}
       />
     );
   }
@@ -566,6 +578,7 @@ export const ExercisePayloadBody: React.FC<ExercisePayloadBodyProps> = ({
         onSessionComplete={onSessionComplete}
         onOpenLibrary={onOpenLibrary}
         onNextExercise={onNextExercise}
+        onTransportStateChange={onTransportStateChange}
       />
     );
   }

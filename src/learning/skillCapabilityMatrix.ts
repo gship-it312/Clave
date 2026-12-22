@@ -334,7 +334,7 @@ export const DEFERRED_SKILL_REQUIREMENTS: Readonly<Record<string, DeferredSkillR
     requiredGeneratorId: 'pedaling-legato-v1',
     requiredEvaluatorRule: 'Measure MIDI CC64 sustain release-before-clear and catch-after-attack timing relative to harmonic shifts.',
     requiredMasteryPolicy: 'Consistent (>= 80% clean pedal transitions across >= 2 sessions without harmonic blur).',
-    deferredReason: 'Gated in Clave 17 pending physical USB-MIDI damper-pedal hardware QA verification (WP-B diagnostics and generator are built behind the hardware gate).',
+    deferredReason: 'Gated in Clave 17 behind the adaptive capability matrix; MIDI keyboard + CC64 sustain pedal hardware verified on physical hardware, while continuous half-pedal depth, acoustic resonance, and foot technique remain unmeasured.',
   },
 };
 

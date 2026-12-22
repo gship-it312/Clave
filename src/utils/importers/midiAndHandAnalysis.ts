@@ -92,6 +92,7 @@ export function parseMidiFile(buffer: ArrayBuffer, fallbackTitle = 'MIDI Import'
 
   let offset = 8 + headerLen;
   let title = fallbackTitle;
+  let titleFromMeta = false;
 
   const tempoEvents: Array<{ tick: number; bpm: number }> = [];
   const timeSigEvents: Array<{ tick: number; timeSig: [number, number] }> = [];
@@ -160,8 +161,9 @@ export function parseMidiFile(buffer: ArrayBuffer, fallbackTitle = 'MIDI Import'
           const text = new TextDecoder().decode(bytes.slice(dataStart, dataEnd)).trim();
           if (text) {
             trackName = text;
-            if (title === fallbackTitle && t <= 1) {
+            if (!titleFromMeta && t <= 1) {
               title = text;
+              titleFromMeta = true;
             }
           }
         } else if (metaType === 0x51 && dataEnd - dataStart === 3) {

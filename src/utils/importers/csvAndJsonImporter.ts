@@ -5,6 +5,7 @@ import {
   NoteEvent,
   Piece,
 } from '../../types/music';
+import { migrateMusicDocument, musicDocumentToPiece } from '../../musicModel';
 import { getBeatsPerMeasure, midiToNoteName } from '../musicTheory';
 import {
   clampTempo,
@@ -307,6 +308,21 @@ export function parseScoreJson(jsonText: string, fallbackTitle = 'JSON Score'): 
     raw = JSON.parse(jsonText);
   } catch {
     throw new Error('Invalid JSON file.');
+  }
+
+  // Seamlessly accept canonical Universal Music Document v1 JSON payloads
+  if (
+    raw &&
+    typeof raw === 'object' &&
+    !Array.isArray(raw) &&
+    'schemaVersion' in raw &&
+    'movements' in raw
+  ) {
+    const migrated = migrateMusicDocument(raw);
+    if (!migrated.ok || !migrated.document) {
+      throw new Error(migrated.error || 'Invalid Universal Music Document JSON.');
+    }
+    return musicDocumentToPiece(migrated.document);
   }
 
   type RawJsonNote = Partial<NoteEvent> & { note?: string };

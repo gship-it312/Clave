@@ -195,7 +195,7 @@ test('WP 10.9.14: Real production build browser runtime, learning UI, navigation
     const initialResp = await page.goto(`${baseUrl}/`, { waitUntil: 'networkidle', timeout: 20000 });
     assert.ok(initialResp && initialResp.status() === 200, 'Expected HTTP 200 for root production page');
 
-    await page.waitForSelector('h1:has-text("Learn piano step by step")', { timeout: 10000 });
+    await page.waitForSelector('h1:has-text("Keyboard geography: locate Middle C")', { timeout: 10000 });
     const onboardingState = await page.evaluate(() => ({
       hasPrimaryNav: Boolean(document.querySelector('nav[aria-label="Primary navigation"]')),
       bodyText: document.body.innerText,
@@ -204,19 +204,48 @@ test('WP 10.9.14: Real production build browser runtime, learning UI, navigation
     }));
     assert.equal(onboardingState.hasPrimaryNav, false, 'Onboarding should render before main app shell');
     assert.match(onboardingState.bodyText, /Step 1 of 3/);
-    assert.match(onboardingState.bodyText, /Skip intro/);
+    assert.match(onboardingState.bodyText, /Skip guide/);
     assert.ok(onboardingState.styleSheetCount > 0, 'Production CSS stylesheet did not load');
     assert.match(onboardingState.manifestHref ?? '', /manifest\.webmanifest/);
 
-    // Step through the 3 onboarding screens and launch directly into Lesson 1
+    // Verify Step 1 starts without claiming C4 is located, checks wrong-key hint, then discovers C4 via keyboard Enter
+    assert.doesNotMatch(onboardingState.bodyText, /Middle C located/);
+    await page.click('[role="group"][aria-label*="Interactive one-octave keyboard"] button[aria-label*="F4,"]');
+    await page.waitForSelector('text=You selected F4', { timeout: 5000 });
+    await page.waitForSelector('text=For Middle C (C4), look for the white key immediately left of the 2-black-key group.', { timeout: 5000 });
+    assert.doesNotMatch(await page.evaluate(() => document.body.innerText), /Middle C located/);
+
+    // Activate C4 using keyboard focus + Enter (accessibility check)
+    await page.focus('[role="group"][aria-label*="Interactive one-octave keyboard"] button[aria-label*="C4,"]');
+    await page.keyboard.press('Enter');
+    await page.waitForSelector('text=This is Middle C (C4).', { timeout: 5000 });
+    await page.waitForSelector('text=Middle C located', { timeout: 5000 });
+
+    // Free preview still works after discovery
+    await page.click('[role="group"][aria-label*="Interactive one-octave keyboard"] button[aria-label*="D4,"]');
+    await page.waitForSelector('text=You selected D4', { timeout: 5000 });
+
+    // Confirm no horizontal overflow on narrow mobile viewport
+    await page.setViewportSize({ width: 375, height: 812 });
+    const mobileOverflow = await page.evaluate(
+      () => document.documentElement.scrollWidth > window.innerWidth + 1
+    );
+    assert.equal(mobileOverflow, false, 'Onboarding Step 1 must not overflow horizontally at 375px width');
+    await page.setViewportSize({ width: 1280, height: 800 });
+
+    // Step through the 3 onboarding screens and verify accurate Lesson 1 copy
     await page.click('button:has-text("Next")');
-    await page.waitForSelector('h1:has-text("What to expect in every lesson")', { timeout: 5000 });
+    await page.waitForSelector('h1:has-text("How each lesson works")', { timeout: 5000 });
+    await page.waitForSelector('text=hand posture, wrist release, and physical comfort remain self-monitored', { timeout: 5000 });
     await page.click('button:has-text("Next")');
-    await page.waitForSelector('h1:has-text("Ready for Lesson 1: Finding Middle C")', { timeout: 5000 });
+    await page.waitForSelector('h1:has-text("Lesson 1: Finding Middle C & Black-Key Landmarks")', { timeout: 5000 });
+    await page.waitForSelector('text=70% accuracy on the drill', { timeout: 5000 });
+    await page.waitForSelector('text=4–6 note answer across C4–G4', { timeout: 5000 });
+    await page.waitForSelector('text=Browse the Academy and choose where to begin.', { timeout: 5000 });
     await page.click('button:has-text("Start Lesson 1")');
 
     // Lands straight inside Lesson 1's concept screen (not Practice and not unopened lesson list)
-    await page.waitForSelector('header button:has-text("Clave")', { timeout: 10000 });
+    await page.waitForSelector('aside[aria-label="Studio sidebar"] button:has-text("Clave")', { timeout: 10000 });
     await page.waitForSelector('h1:has-text("Finding Middle C")', { timeout: 5000 });
     await page.waitForSelector('text=Active MIDI, QWERTY, and on-screen keyboard target', { timeout: 5000 });
 
@@ -224,14 +253,14 @@ test('WP 10.9.14: Real production build browser runtime, learning UI, navigation
       const navButtons = Array.from(
         document.querySelectorAll('nav[aria-label="Primary navigation"] button')
       ).map((b) => b.textContent?.trim() ?? '');
-      const headerBox = document.querySelector('header')?.getBoundingClientRect();
+      const sidebarBox = document.querySelector('aside[aria-label="Studio sidebar"]')?.getBoundingClientRect();
       return {
         navButtons,
-        headerHeight: headerBox?.height ?? 0,
+        sidebarHeight: sidebarBox?.height ?? 0,
         hasLocalStorage: typeof window.localStorage !== 'undefined',
       };
     });
-    assert.ok(shellState.headerHeight > 0, 'Header failed layout rendering');
+    assert.ok(shellState.sidebarHeight > 0, 'Studio sidebar failed layout rendering');
     assert.equal(shellState.hasLocalStorage, true);
     assert.deepEqual(shellState.navButtons, ['Practice', 'Academy', 'Review', 'Skills', 'Library']);
 
@@ -239,8 +268,8 @@ test('WP 10.9.14: Real production build browser runtime, learning UI, navigation
     await page.click('button:has-text("Help")');
     await page.waitForSelector('#clave-help-panel h2:has-text("How Clave Works")', { timeout: 5000 });
     assert.match(await page.evaluate(() => document.body.innerText), /Supported Input Methods/);
-    await page.click('#clave-help-panel button:has-text("Open Welcome Guide")');
-    await page.waitForSelector('h1:has-text("Learn piano step by step")', { timeout: 5000 });
+    await page.click('#clave-help-panel button:has-text("Open Getting Started Guide")');
+    await page.waitForSelector('h1:has-text("Keyboard geography: locate Middle C")', { timeout: 5000 });
     await page.goBack();
     await page.waitForSelector('h1:has-text("Finding Middle C")', { timeout: 5000 });
 
@@ -912,7 +941,7 @@ test('WP 10.9.14: Real production build browser runtime, learning UI, navigation
         'Expected HTTP 200 from Service Worker cache on offline reload'
       );
 
-      await page.waitForSelector('header button:has-text("Clave")', { timeout: 5000 });
+      await page.waitForSelector('aside[aria-label="Studio sidebar"] button:has-text("Clave")', { timeout: 5000 });
       // Onboarding remains dismissed across reloads; zero-progress still opens straight into Lesson 1 concept screen
       await page.waitForSelector('h1:has-text("Finding Middle C")', { timeout: 5000 });
       await page.waitForSelector('text=Offline Mode', { timeout: 5000 });
@@ -956,7 +985,7 @@ test('WP 10.9.14: Real production build browser runtime, learning UI, navigation
         'window.androidBridge = { postMessage: function () {} };'
       );
       await nativePage.goto(`${baseUrl}/`, { waitUntil: 'networkidle', timeout: 20000 });
-      await nativePage.waitForSelector('h1:has-text("Learn piano step by step")', { timeout: 10000 });
+      await nativePage.waitForSelector('h1:has-text("Keyboard geography: locate Middle C")', { timeout: 10000 });
       const nativeSwInfo = await nativePage.evaluate(async () => {
         const regs = await navigator.serviceWorker.getRegistrations();
         const win = window as unknown as {
@@ -980,8 +1009,344 @@ test('WP 10.9.14: Real production build browser runtime, learning UI, navigation
       await nativeContext.close().catch(() => {});
     }
 
+    // 8. Experienced-learner route: bypass Step 1 discovery and open Academy hub without questionnaire
+    const academyContext = await browser.newContext();
+    try {
+      const academyPage = await academyContext.newPage();
+      await academyPage.goto(`${baseUrl}/`, { waitUntil: 'networkidle', timeout: 20000 });
+      await academyPage.waitForSelector('h1:has-text("Keyboard geography: locate Middle C")', { timeout: 10000 });
+      await academyPage.click('button:has-text("Next")');
+      await academyPage.waitForSelector('h1:has-text("How each lesson works")', { timeout: 5000 });
+      await academyPage.click('button:has-text("Next")');
+      await academyPage.waitForSelector('text=Browse the Academy and choose where to begin.', { timeout: 5000 });
+      await academyPage.click('button:has-text("Browse the Academy and choose where to begin.")');
+      await academyPage.waitForSelector('text=Browse all 61 lessons', { timeout: 10000 });
+      assert.doesNotMatch(
+        await academyPage.evaluate(() => document.body.innerText),
+        /Active MIDI, QWERTY, and on-screen keyboard target/
+      );
+    } finally {
+      await academyContext.close().catch(() => {});
+    }
+
+    // 9. Nocturne Studio default visual style, Clave Classic opt-in & tablet/mobile layout guardrails
+    const nocturneContext = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    try {
+      const nPage = await nocturneContext.newPage();
+      const nErrors: string[] = [];
+      nPage.on('pageerror', (err) => nErrors.push(err.message || String(err)));
+
+      await nPage.goto(`${baseUrl}/`, { waitUntil: 'networkidle', timeout: 20000 });
+      await nPage.waitForSelector('h1:has-text("Keyboard geography: locate Middle C")', { timeout: 10000 });
+
+      // Default must be Nocturne Studio
+      const bootTokens = await nPage.evaluate(() => {
+        const root = document.documentElement;
+        const styles = getComputedStyle(root);
+        return {
+          uiStyle: root.dataset.uiStyle,
+          studioBg: styles.getPropertyValue('--studio-bg').trim().toLowerCase(),
+        };
+      });
+      assert.equal(bootTokens.uiStyle, 'nocturne', 'Default visual style must be Nocturne Studio');
+      assert.equal(bootTokens.studioBg, '#f4f1ea');
+
+      // Skip onboarding into main Nocturne shell
+      await nPage.click('button:has-text("Skip guide")');
+      await nPage.waitForSelector('aside[aria-label="Studio sidebar"]', { timeout: 10000 });
+      await nPage.waitForSelector('nav[aria-label="Primary navigation"]', { timeout: 10000 });
+
+      // Toggle dark mode -> Midnight Rehearsal palette
+      await nPage.click('aside[aria-label="Studio sidebar"] button[aria-label*="Switch to dark"]');
+      const darkTokens = await nPage.evaluate(() => ({
+        isDark: document.documentElement.classList.contains('dark'),
+        studioBg: getComputedStyle(document.documentElement).getPropertyValue('--studio-bg').trim().toLowerCase(),
+      }));
+      assert.equal(darkTokens.isDark, true);
+      assert.equal(darkTokens.studioBg, '#171b19');
+
+      // Switch back to light for responsive/view sweep
+      await nPage.click('aside[aria-label="Studio sidebar"] button[aria-label*="Switch to light"]');
+
+      // Verify all primary views & utility screens at 1440x900 and 1024x768
+      const navViews: Array<{ label: string; selector: string; isSidebarUtil?: boolean }> = [
+        { label: 'Practice', selector: 'h1:has-text("Your practice for today")' },
+        { label: 'Academy', selector: 'h1:has-text("Start here")' },
+        { label: 'Review', selector: 'h1:has-text("Spaced Review")' },
+        { label: 'Skills', selector: 'h1:has-text("Skill Map")' },
+        { label: 'Library', selector: 'h1:has-text("Repertoire & Scales")' },
+        { label: 'Metrics', selector: 'h1:has-text("Performance Metrics")', isSidebarUtil: true },
+      ];
+      for (const vp of [
+        { width: 1440, height: 900 },
+        { width: 1024, height: 768 },
+      ]) {
+        await nPage.setViewportSize(vp);
+        for (const item of navViews) {
+          const btn = item.isSidebarUtil
+            ? `aside[aria-label="Studio sidebar"] button:has-text("${item.label}")`
+            : `nav[aria-label="Primary navigation"] button:has-text("${item.label}")`;
+          await nPage.click(btn);
+          await nPage.waitForSelector(item.selector, { timeout: 5000 });
+          const overflow = await nPage.evaluate(
+            () => document.documentElement.scrollWidth > window.innerWidth + 1
+          );
+          assert.equal(overflow, false, `Nocturne ${item.label} overflowed horizontally at ${vp.width}x${vp.height}`);
+        }
+      }
+
+      // Nocturne UI Polish checks: sidebar theme toggle fit & single-row Practice toolbar at desktop + tablet widths
+      await nPage.click('nav[aria-label="Primary navigation"] button:has-text("Practice")');
+      await nPage.waitForSelector('[data-testid="practice-toolbar"]', { timeout: 5000 });
+
+      for (const vp of [
+        { width: 1440, height: 900 },
+        { width: 1280, height: 720 },
+        { width: 1024, height: 640 },
+      ]) {
+        await nPage.setViewportSize(vp);
+        const polishMetrics = await nPage.evaluate(() => {
+          const sidebar = document.querySelector('aside[aria-label="Studio sidebar"]');
+          const themeBtn = sidebar?.querySelector('button[aria-label*="Switch to"]');
+          const themeRect = themeBtn?.getBoundingClientRect();
+
+          const toolbar = document.querySelector('[data-testid="practice-toolbar"]');
+          const toolbarRect = toolbar?.getBoundingClientRect();
+          const adaptiveTab = toolbar?.querySelector('button[role="tab"]:first-child')?.getBoundingClientRect();
+          const repertoireTab = toolbar?.querySelector('button[role="tab"]:last-child')?.getBoundingClientRect();
+          const sessionSelect = toolbar
+            ?.querySelector('select[aria-label="Practice session duration minutes"]')
+            ?.getBoundingClientRect();
+          const sightBtn = Array.from(toolbar?.querySelectorAll('button') ?? [])
+            .find((b) => b.textContent?.includes('Sight-Reading Challenge'))
+            ?.getBoundingClientRect();
+          const controlsBtn = toolbar
+            ?.querySelector('button[aria-label="Configure hints, key highlights, layout, and shortcuts"]')
+            ?.getBoundingClientRect();
+
+          const rowCenters = [adaptiveTab, repertoireTab, sessionSelect, sightBtn, controlsBtn]
+            .filter((r): r is DOMRect => Boolean(r))
+            .map((r) => r.top + r.height / 2);
+
+          return {
+            overflow: document.documentElement.scrollWidth > window.innerWidth + 1,
+            themeBottom: themeRect?.bottom ?? Infinity,
+            viewportHeight: window.innerHeight,
+            toolbarHeight: toolbarRect?.height ?? 0,
+            rowCenterSpread:
+              rowCenters.length >= 4 ? Math.max(...rowCenters) - Math.min(...rowCenters) : 999,
+            controlsCount: rowCenters.length,
+          };
+        });
+        assert.equal(
+          polishMetrics.overflow,
+          false,
+          `Practice view overflowed horizontally at ${vp.width}x${vp.height}`
+        );
+        assert.ok(
+          polishMetrics.themeBottom <= polishMetrics.viewportHeight + 1,
+          `Sidebar Dark theme button clipped below viewport at ${vp.width}x${vp.height} (bottom=${polishMetrics.themeBottom}, height=${polishMetrics.viewportHeight})`
+        );
+        assert.equal(polishMetrics.controlsCount, 5, 'Expected all 5 toolbar items visible');
+        assert.ok(
+          polishMetrics.rowCenterSpread <= 12,
+          `Practice toolbar wrapped across rows at ${vp.width}x${vp.height} (spread=${polishMetrics.rowCenterSpread}px)`
+        );
+        assert.ok(
+          polishMetrics.toolbarHeight <= 64,
+          `Practice toolbar too tall at ${vp.width}x${vp.height} (height=${polishMetrics.toolbarHeight}px)`
+        );
+      }
+
+      // Interactive Controls popover check at 1280x720
+      await nPage.setViewportSize({ width: 1280, height: 720 });
+      const controlsTrigger = nPage.locator(
+        'button[aria-label="Configure hints, key highlights, layout, and shortcuts"]'
+      );
+      await controlsTrigger.click();
+      await nPage.waitForSelector('div[role="region"][aria-label="Practice session controls"]', {
+        timeout: 5000,
+      });
+      assert.equal(await controlsTrigger.getAttribute('aria-expanded'), 'true');
+      await nPage.click(
+        'div[role="region"][aria-label="Practice session controls"] button:has-text("Key Highlights On")'
+      );
+      await nPage.waitForSelector('[data-testid="controls-active-badge"]', { timeout: 5000 });
+      assert.equal(await nPage.locator('[data-testid="controls-active-badge"]').textContent(), '1');
+      await nPage.click(
+        'div[role="region"][aria-label="Practice session controls"] button:has-text("Key Highlights Off")'
+      );
+      await nPage.waitForSelector('[data-testid="controls-active-badge"]', { state: 'detached', timeout: 5000 });
+      await nPage.keyboard.press('Escape');
+      await nPage.waitForSelector('div[role="region"][aria-label="Practice session controls"]', {
+        state: 'detached',
+        timeout: 5000,
+      });
+      assert.equal(await controlsTrigger.getAttribute('aria-expanded'), 'false');
+
+      // Regression guard against compact tablet landscape layout clipping (e.g. 900x560 and 1024x640)
+      await nPage.click('nav[aria-label="Primary navigation"] button:has-text("Practice")');
+      await nPage.waitForSelector('button:has-text("Start Recommended")', { timeout: 5000 });
+      await nPage.click('button:has-text("Start Recommended")');
+      await nPage.waitForSelector('button:has-text("End Session")', { timeout: 5000 });
+      await nPage.waitForSelector('[role="group"][aria-label="Interactive Piano Keyboard"]', { timeout: 5000 });
+
+      for (const tabletVp of [
+        { width: 900, height: 560 },
+        { width: 1024, height: 640 },
+      ]) {
+        await nPage.setViewportSize(tabletVp);
+        const layoutAudit = await nPage.evaluate(() => {
+          const endBtn = Array.from(document.querySelectorAll('button')).find((b) =>
+            b.textContent?.includes('End Session')
+          );
+          const card = endBtn?.closest('div.rounded-2xl');
+          const title = card?.querySelector('h2');
+          const sidebar = document.querySelector('aside[aria-label="Studio sidebar"]');
+          const helpBtn = sidebar?.querySelector('button[aria-label*="Help"]');
+          const themeBtn = sidebar?.querySelector('button[aria-label*="Switch to"]');
+
+          const cardRect = card?.getBoundingClientRect();
+          const endRect = endBtn?.getBoundingClientRect();
+          const titleRect = title?.getBoundingClientRect();
+          const helpRect = helpBtn?.getBoundingClientRect();
+          const themeRect = themeBtn?.getBoundingClientRect();
+
+          return {
+            overflow: document.documentElement.scrollWidth > window.innerWidth + 1,
+            titleWidth: titleRect?.width ?? 0,
+            endInsideCard: Boolean(
+              cardRect && endRect && endRect.right <= cardRect.right + 1 && endRect.left >= cardRect.left - 1
+            ),
+            endInsideViewport: Boolean(endRect && endRect.right <= window.innerWidth + 1),
+            helpVisibleInSidebar: Boolean(helpRect && helpRect.bottom <= window.innerHeight + 1),
+            themeVisibleInSidebar: Boolean(themeRect && themeRect.bottom <= window.innerHeight + 1),
+          };
+        });
+        assert.equal(
+          layoutAudit.overflow,
+          false,
+          `Exercise runner overflowed horizontally at ${tabletVp.width}x${tabletVp.height}`
+        );
+        assert.ok(
+          layoutAudit.titleWidth > 260,
+          `Exercise header title should not be crushed into a narrow strip at ${tabletVp.width}x${tabletVp.height} (got width=${layoutAudit.titleWidth})`
+        );
+        assert.equal(
+          layoutAudit.endInsideCard,
+          true,
+          `End Session button clipped outside card at ${tabletVp.width}x${tabletVp.height}`
+        );
+        assert.equal(
+          layoutAudit.endInsideViewport,
+          true,
+          `End Session button clipped outside viewport at ${tabletVp.width}x${tabletVp.height}`
+        );
+        assert.equal(
+          layoutAudit.helpVisibleInSidebar,
+          true,
+          `Sidebar Help button clipped below viewport at ${tabletVp.width}x${tabletVp.height}`
+        );
+        assert.equal(
+          layoutAudit.themeVisibleInSidebar,
+          true,
+          `Sidebar Light/Dark button clipped below viewport at ${tabletVp.width}x${tabletVp.height}`
+        );
+      }
+
+      await nPage.click('button:has-text("End Session")');
+
+      // Mobile 375x812 check across compact top bar, Metrics button, and bottom navigation
+      await nPage.setViewportSize({ width: 375, height: 812 });
+      const mobileChecks = await nPage.evaluate(() => ({
+        overflow: document.documentElement.scrollWidth > window.innerWidth + 1,
+        mobileHeaderVisible: Boolean(document.querySelector('header')),
+        metricsBtnVisible: Boolean(document.querySelector('header button[aria-label="Metrics"]')),
+      }));
+      assert.equal(mobileChecks.mobileHeaderVisible, true);
+      assert.equal(mobileChecks.metricsBtnVisible, true);
+      assert.equal(mobileChecks.overflow, false, 'Nocturne Studio must not overflow horizontally at 375x812');
+
+      for (const item of [
+        { label: 'Practice', selector: 'h1:has-text("Your practice for today")' },
+        { label: 'Academy', selector: 'h1:has-text("Start here")' },
+        { label: 'Review', selector: 'h1:has-text("Spaced Review")' },
+        { label: 'Skills', selector: 'h1:has-text("Skill Map")' },
+        { label: 'Library', selector: 'h1:has-text("Repertoire & Scales")' },
+      ]) {
+        await nPage.click(`nav[aria-label="Mobile navigation"] button:has-text("${item.label}")`);
+        await nPage.waitForSelector(item.selector, { timeout: 5000 });
+        const mOverflow = await nPage.evaluate(
+          () => document.documentElement.scrollWidth > window.innerWidth + 1
+        );
+        assert.equal(mOverflow, false, `Nocturne mobile ${item.label} overflowed horizontally at 375x812`);
+      }
+
+      // Verify protected musical surfaces in Practice -> Repertoire Studio at desktop and mobile width (keyboard scaling without overflow)
+      await nPage.setViewportSize({ width: 1440, height: 900 });
+      await nPage.click('nav[aria-label="Primary navigation"] button:has-text("Practice")');
+      await nPage.waitForSelector('button[role="tab"]:has-text("Repertoire Studio")', { timeout: 5000 });
+      await nPage.click('button[role="tab"]:has-text("Repertoire Studio")');
+      await nPage.waitForSelector('[role="group"][aria-label="Interactive Piano Keyboard"]', { timeout: 5000 });
+      const protectedSurfaces = await nPage.evaluate(
+        () => document.querySelectorAll('[data-musical-surface="true"]').length
+      );
+      assert.ok(protectedSurfaces >= 1, 'Expected at least one protected data-musical-surface element in Repertoire Studio');
+
+      await nPage.setViewportSize({ width: 375, height: 812 });
+      const mobileRepertoireOverflow = await nPage.evaluate(
+        () => document.documentElement.scrollWidth > window.innerWidth + 1
+      );
+      assert.equal(mobileRepertoireOverflow, false, 'Repertoire Studio keyboard overflowed horizontally at 375x812');
+
+      // Verify MIDI Setup view renders cleanly in Nocturne without errors or overflow
+      await nPage.setViewportSize({ width: 1440, height: 900 });
+      await nPage.click('aside[aria-label="Studio sidebar"] button:has-text("Connect MIDI")');
+      await nPage.waitForSelector('h1', { timeout: 5000 });
+      const midiOverflow = await nPage.evaluate(
+        () => document.documentElement.scrollWidth > window.innerWidth + 1
+      );
+      assert.equal(midiOverflow, false, 'Nocturne MIDI Setup overflowed horizontally at 1440x900');
+
+      // Switch to Clave Classic in one dialog visit without reload, and confirm persistence across reload
+      await nPage.click('aside[aria-label="Studio sidebar"] button[aria-label="Language & Accessibility"]');
+      await nPage.waitForSelector('text=Visual style', { timeout: 5000 });
+      await nPage.click('label:has-text("Clave Classic") input[type="radio"]');
+      await nPage.click('[role="dialog"] button:has-text("Close")');
+      const switchedClassic = await nPage.evaluate(() => ({
+        uiStyle: document.documentElement.dataset.uiStyle,
+        sidebarPresent: Boolean(document.querySelector('aside[aria-label="Studio sidebar"]')),
+        headerVisible: Boolean(document.querySelector('header button')),
+      }));
+      assert.equal(switchedClassic.uiStyle, 'classic');
+      assert.equal(switchedClassic.sidebarPresent, false);
+      assert.equal(switchedClassic.headerVisible, true);
+
+      await nPage.reload({ waitUntil: 'networkidle', timeout: 20000 });
+      await nPage.waitForSelector('header button:has-text("Clave")', { timeout: 10000 });
+      assert.equal(
+        await nPage.evaluate(() => document.documentElement.dataset.uiStyle),
+        'classic',
+        'Opting into Clave Classic must persist across reload'
+      );
+
+      // Switch back to Nocturne Studio in one dialog visit without reload
+      await nPage.click('button[aria-label="Language & Accessibility"]');
+      await nPage.click('label:has-text("Nocturne Studio") input[type="radio"]');
+      await nPage.click('[role="dialog"] button:has-text("Close")');
+      const restoredNocturne = await nPage.evaluate(() => ({
+        uiStyle: document.documentElement.dataset.uiStyle,
+        sidebarPresent: Boolean(document.querySelector('aside[aria-label="Studio sidebar"]')),
+      }));
+      assert.equal(restoredNocturne.uiStyle, 'nocturne');
+      assert.equal(restoredNocturne.sidebarPresent, true);
+      assert.deepEqual(nErrors, [], `Nocturne Studio page errors:\n${nErrors.join('\n')}`);
+    } finally {
+      await nocturneContext.close().catch(() => {});
+    }
+
     console.info(
-      `[browser-smoke] Chromium ${browser.version()} verified ${baseUrl} | sheets=${onboardingState.styleSheetCount} | icons=${manifestData.iconChecks.length} | cachedSamples=${cachedSampleCount} | swActive=${swLifecycle.activeState} | swControlled=${swLifecycle.hasController} | nativeSwSkipped=true | offlineReload=200 | offlineExternalSkipped=${offlineExternalFailures.length} | onlineErrors=0 | sameOriginOfflineErrors=0`
+      `[browser-smoke] Chromium ${browser.version()} verified ${baseUrl} | sheets=${onboardingState.styleSheetCount} | icons=${manifestData.iconChecks.length} | cachedSamples=${cachedSampleCount} | swActive=${swLifecycle.activeState} | swControlled=${swLifecycle.hasController} | nativeSwSkipped=true | nocturneVerified=true | offlineReload=200 | offlineExternalSkipped=${offlineExternalFailures.length} | onlineErrors=0 | sameOriginOfflineErrors=0`
     );
   } catch (err) {
     const serverOutput = getLogs().trim();

@@ -10,6 +10,7 @@ import {
 } from '../learning/exercise/exerciseTypes';
 import { NoteAttempt, PracticeSessionRecord } from '../types/music';
 import { PracticeWorkspace } from './PracticeWorkspace';
+import type { PracticeTransportState } from '../learning/practiceNavigation';
 
 interface TwoHandExerciseViewProps {
   exercise: GeneratedExercise;
@@ -29,6 +30,7 @@ interface TwoHandExerciseViewProps {
   onSessionComplete: (record: PracticeSessionRecord) => void;
   onOpenLibrary: () => void;
   onNextExercise?: () => void;
+  onTransportStateChange?: (state: PracticeTransportState | null) => void;
 }
 
 function isTwoHandOutcome(
@@ -57,6 +59,7 @@ export const TwoHandExerciseView: React.FC<TwoHandExerciseViewProps> = ({
   onSessionComplete,
   onOpenLibrary,
   onNextExercise,
+  onTransportStateChange,
 }) => {
   if (!exercise.piece) return null;
 
@@ -164,8 +167,18 @@ export const TwoHandExerciseView: React.FC<TwoHandExerciseViewProps> = ({
             <div className="font-medium">{completedOutcome.feedback}</div>
             {twoHandOutcome && (
               <div className="flex flex-wrap items-center gap-4 font-mono tabular-nums opacity-90">
-                <span>Right Hand: {Math.round(twoHandOutcome.rightHandAccuracy * 100)}%</span>
-                <span>Left Hand: {Math.round(twoHandOutcome.leftHandAccuracy * 100)}%</span>
+                <span>
+                  Right Hand:{' '}
+                  {twoHandOutcome.rightHandAssessed && twoHandOutcome.rightHandAccuracy !== null
+                    ? `${Math.round(twoHandOutcome.rightHandAccuracy * 100)}%`
+                    : 'Not assessed'}
+                </span>
+                <span>
+                  Left Hand:{' '}
+                  {twoHandOutcome.leftHandAssessed && twoHandOutcome.leftHandAccuracy !== null
+                    ? `${Math.round(twoHandOutcome.leftHandAccuracy * 100)}%`
+                    : 'Not assessed'}
+                </span>
                 {twoHandOutcome.simultaneousErrorCount > 0 && (
                   <span>Simultaneous slips: {twoHandOutcome.simultaneousErrorCount}</span>
                 )}
@@ -194,6 +207,7 @@ export const TwoHandExerciseView: React.FC<TwoHandExerciseViewProps> = ({
         onOpenLibrary={onOpenLibrary}
         showInstructionalKeyHighlights={showKeyHighlights}
         onToggleInstructionalKeyHighlights={onToggleKeyHighlights}
+        onTransportStateChange={onTransportStateChange}
       />
     </div>
   );

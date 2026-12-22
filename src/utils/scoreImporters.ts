@@ -39,3 +39,15 @@ export {
   SAMPLE_ABC_TEMPLATE,
   SAMPLE_SEQUENCE_TEMPLATE,
 } from './importers/entryAndTemplates';
+export {
+  type ImportWarning,
+  type ImportReport,
+  previewScoreImportFromText,
+  previewScoreImportFromFile,
+} from './importers/importReport';
+export {
+  exportPieceAsMusicXml,
+  exportPieceAsMidi,
+  exportUniversalMusicDocumentJson,
+} from './exporters';
+

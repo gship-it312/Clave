@@ -1,17 +1,15 @@
-import { unzipSync } from 'fflate';
 import { MAX_IMPORT_FILE_BYTES } from './importers/shared';
 import { findDescendant, parseXmlRoot } from './importers/musicXmlImporter';
+import { isSafeArchiveEntryPath, readZipEntriesWithLimits } from './zipSafety';
 
-const MAX_MXL_ENTRY_BYTES = 20 * 1024 * 1024; // 20 MB uncompressed cap
+const MAX_MXL_ENTRY_BYTES = 20 * 1024 * 1024; // 20 MB uncompressed per-entry cap
+const MAX_MXL_TOTAL_BYTES = 40 * 1024 * 1024; // 40 MB cumulative cap against multi-entry bombs
+const MAX_MXL_FILE_COUNT = 256;
 const MXL_ERROR_MESSAGE = 'This .mxl archive does not contain a MusicXML score.';
 const CONTAINER_XML_PATH = 'META-INF/container.xml';
 
-function isSafeZipEntryPath(entryPath: string): boolean {
-  if (!entryPath || entryPath.trim().length === 0) return false;
-  if (entryPath.startsWith('/') || entryPath.includes('\\') || entryPath.includes('..')) {
-    return false;
-  }
-  return true;
+function isCandidateScorePath(entryName: string): boolean {
+  return !entryName.toLowerCase().startsWith('meta-inf/') && /\.(musicxml|xml)$/i.test(entryName);
 }
 
 export function extractMusicXmlFromMxl(buffer: ArrayBuffer): string {
@@ -21,35 +19,29 @@ export function extractMusicXmlFromMxl(buffer: ArrayBuffer): string {
 
   try {
     const bytes = new Uint8Array(buffer);
-    let containerOversized = false;
-    let firstFallbackPath: string | null = null;
-
-    const containerEntries = unzipSync(bytes, {
-      filter: (info) => {
-        if (info.name === CONTAINER_XML_PATH) {
-          if (info.originalSize > MAX_MXL_ENTRY_BYTES) {
-            containerOversized = true;
-            return false;
+    const entries = readZipEntriesWithLimits(bytes, {
+      maxFileCount: MAX_MXL_FILE_COUNT,
+      maxTotalBytes: MAX_MXL_TOTAL_BYTES,
+      getEntryLimit: (entryName) => {
+        if (entryName === CONTAINER_XML_PATH) {
+          return MAX_MXL_ENTRY_BYTES;
+        }
+        if (isCandidateScorePath(entryName)) {
+          if (!isSafeArchiveEntryPath(entryName)) {
+            throw new Error(MXL_ERROR_MESSAGE);
           }
-          return true;
+          return MAX_MXL_ENTRY_BYTES;
         }
-        if (
-          firstFallbackPath === null &&
-          !info.name.toLowerCase().startsWith('meta-inf/') &&
-          /\.(musicxml|xml)$/i.test(info.name)
-        ) {
-          firstFallbackPath = info.name;
-        }
-        return false;
+        return null;
       },
+      onFileCountLimitExceeded: () => new Error(MXL_ERROR_MESSAGE),
+      onDuplicateEntry: () => new Error(MXL_ERROR_MESSAGE),
+      onEntryLimitExceeded: () => new Error(MXL_ERROR_MESSAGE),
+      onTotalLimitExceeded: () => new Error(MXL_ERROR_MESSAGE),
     });
 
-    if (containerOversized) {
-      throw new Error(MXL_ERROR_MESSAGE);
-    }
-
     let targetPath: string | null = null;
-    const containerBytes = containerEntries[CONTAINER_XML_PATH];
+    const containerBytes = entries[CONTAINER_XML_PATH];
 
     if (containerBytes) {
       if (containerBytes.byteLength > MAX_MXL_ENTRY_BYTES) {
@@ -59,38 +51,25 @@ export function extractMusicXmlFromMxl(buffer: ArrayBuffer): string {
       const containerRoot = parseXmlRoot(containerText);
       const rootfileNode = findDescendant(containerRoot, 'rootfile');
       const fullPath = rootfileNode?.attrs['full-path']?.trim() ?? '';
-      if (!isSafeZipEntryPath(fullPath)) {
+      if (!isSafeArchiveEntryPath(fullPath)) {
         throw new Error(MXL_ERROR_MESSAGE);
       }
       targetPath = fullPath;
-    } else if (firstFallbackPath !== null) {
-      if (!isSafeZipEntryPath(firstFallbackPath)) {
-        throw new Error(MXL_ERROR_MESSAGE);
+    } else {
+      const fallbackPath = Object.keys(entries).find((name) => isCandidateScorePath(name)) ?? null;
+      if (fallbackPath !== null) {
+        if (!isSafeArchiveEntryPath(fallbackPath)) {
+          throw new Error(MXL_ERROR_MESSAGE);
+        }
+        targetPath = fallbackPath;
       }
-      targetPath = firstFallbackPath;
     }
 
     if (!targetPath) {
       throw new Error(MXL_ERROR_MESSAGE);
     }
 
-    let entryRejected = false;
-    const targetEntries = unzipSync(bytes, {
-      filter: (info) => {
-        if (info.name !== targetPath) return false;
-        if (!isSafeZipEntryPath(info.name) || info.originalSize > MAX_MXL_ENTRY_BYTES) {
-          entryRejected = true;
-          return false;
-        }
-        return true;
-      },
-    });
-
-    if (entryRejected) {
-      throw new Error(MXL_ERROR_MESSAGE);
-    }
-
-    const scoreBytes = targetEntries[targetPath];
+    const scoreBytes = entries[targetPath];
     if (!scoreBytes || scoreBytes.byteLength === 0 || scoreBytes.byteLength > MAX_MXL_ENTRY_BYTES) {
       throw new Error(MXL_ERROR_MESSAGE);
     }

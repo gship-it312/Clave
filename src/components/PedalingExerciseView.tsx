@@ -45,7 +45,7 @@ export const PedalingExerciseView: React.FC<PedalingExerciseViewProps> = ({
       <div className="rounded-xl border border-amber-200 dark:border-amber-800/70 bg-amber-50/70 dark:bg-amber-950/30 p-3.5 flex items-start gap-2.5 text-xs text-amber-900 dark:text-amber-200">
         <Info className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
         <div className="space-y-1">
-          <div className="font-semibold">Hardware-Gated Module (Physical CC64 Verification Pending)</div>
+          <div className="font-semibold">MIDI CC64 Hardware Tested (Half-Pedal &amp; Foot Technique Not Measured)</div>
           <p className="leading-relaxed opacity-90">{payload.hardwareBoundaryNote}</p>
         </div>
       </div>

@@ -1,0 +1,57 @@
+=== TIMESTAMP: 2026-12-22T15:50:23Z ===
+CHUNK=dist/assets/jsx-dev-runtime-JwQ2NdDt.js
+SIZE_BYTES=296828
+
+=== FIRST 2000 CHARS ===
+var e=Object.create,t=Object.defineProperty,n=Object.getOwnPropertyDescriptor,r=Object.getOwnPropertyNames,i=Object.getPrototypeOf,a=Object.prototype.hasOwnProperty,o=(e,t)=>()=>(t||(e((t={exports:{}}).exports,t,t.exports),e=null),t.exports),s=(e,i,o,s)=>{if(i&&typeof i==`object`||typeof i==`function`)for(var c=r(i),l=0,u=c.length,d;l<u;l++)d=c[l],!a.call(e,d)&&d!==o&&t(e,d,{get:(e=>i[e]).bind(null,d),enumerable:!(s=n(i,d))||s.enumerable});return e},c=(n,r,o)=>(o=n==null?{}:e(i(n)),s(r||!n||!n.__esModule||!a.call(n,`default`)?t(o,`default`,{value:n,enumerable:!0}):o,n)),l=o(((e,t)=>{(function(){function n(e,t){Object.defineProperty(a.prototype,e,{get:function(){console.warn(`%s(...) is deprecated in plain JavaScript React classes. %s`,t[0],t[1])}})}function r(e){return typeof e!=`object`||!e?null:(e=U&&e[U]||e[`@@iterator`],typeof e==`function`?e:null)}function i(e,t){e=(e=e.constructor)&&(e.displayName||e.name)||`ReactClass`;var n=e+`.`+t;ce[n]||(console.error("Can't call %s on a component that is not yet mounted. This is a no-op, but it might indicate a bug in your application. Instead, assign to `this.state` directly or define a `state = {};` class property with the desired state in the %s component.",t,e),ce[n]=!0)}function a(e,t,n){this.props=e,this.context=t,this.refs=ue,this.updater=n||W}function o(){}function s(e,t,n){this.props=e,this.context=t,this.refs=ue,this.updater=n||W}function c(){}function l(e){return``+e}function u(e){try{l(e);var t=!1}catch{t=!0}if(t){t=console;var n=t.error,r=typeof Symbol==`function`&&Symbol.toStringTag&&e[Symbol.toStringTag]||e.constructor.name||`Object`;return n.call(t,`The provided key is an unsupported type %s. This value must be coerced to a string before using it here.`,r),l(e)}}function d(e){if(e==null)return null;if(typeof e==`function`)return e.$$typeof===fe?null:e.displayName||e.name||null;if(typeof e==`string`)return e;switch(e){case z:return`Fragment`;case te:return`Profiler`;case ee:return`StrictMode`;case ie:return
+
+=== LAST 2000 CHARS ===
+l.for(`react.context`),C=Symbol.for(`react.forward_ref`),w=Symbol.for(`react.suspense`),T=Symbol.for(`react.suspense_list`),E=Symbol.for(`react.memo`),D=Symbol.for(`react.lazy`),O=Symbol.for(`react.activity`),k=Symbol.for(`react.view_transition`),A=Symbol.for(`react.client.reference`),j=h.__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE,M=Object.prototype.hasOwnProperty,N=Array.isArray,P=console.createTask?console.createTask:function(){return null};h={react_stack_bottom_frame:function(e){return e()}};var F,I={},L=h.react_stack_bottom_frame.bind(h,o)(),R=P(i(o)),z={};e.Fragment=v,e.jsxDEV=function(e,t,n,r){var a=1e4>j.recentlyCreatedOwnerStacks++;if(a){var o=Error.stackTraceLimit;Error.stackTraceLimit=10;var s=Error(`react-stack-top-frame`);Error.stackTraceLimit=o}else s=L;return f(e,t,n,r,s,a?P(i(e)):R)}})()})),ki=o(((e,t)=>{t.exports=Oi()}));export{yn as $,De as $t,dr as A,lt as At,nr as B,ke as Bt,Pr as C,u as Cn,$e as Ct,zr as D,qe as Dt,Br as E,Qe as Et,_r as F,Ie as Ft,qn as G,xe as Gt,lr as H,Te as Ht,Er as I,Ne as It,Jn as J,_e as Jt,Yn as K,Ce as Kt,Mr as L,Me as Lt,mr as M,Z as Mt,Ar as N,Y as Nt,Lr as O,tt as Ot,Cr as P,X as Pt,on as Q,ge as Qt,Sr as R,je as Rt,Ur as S,y as Sn,et as St,Rr as T,c as Tn,ot as Tt,Xn as U,ve as Ut,rr as V,Oe as Vt,Kn as W,we as Wt,Mn as X,be as Xt,Hn as Y,Ee as Yt,tn as Z,J as Zt,Jr as _,w as _n,st as _t,ii as a,U as an,Et as at,Ir as b,b as bn,dt as bt,ri as c,G as cn,ft as ct,ei as d,ie as dn,vt as dt,ye as en,Zt as et,Qr as f,V as fn,ut as ft,Gr as g,k as gn,rt as gt,Yr as h,O as hn,Ye as ht,Ti as i,se as in,Nt as it,fr as j,ct as jt,pr as k,Ue as kt,ti as l,le as ln,gt as lt,Xr as m,j as mn,Xe as mt,Ei as n,he as nn,qt as nt,yi as o,oe as on,Dt as ot,qr as p,A as pn,We as pt,Gn as q,Se as qt,Di as r,ue as rn,Mt as rt,ni as s,ae as sn,At as st,ki as t,de as tn,Kt as tt,$r as u,H as un,pt as ut,Kr as v,C as vn,nt as vt,Hr as w,o as wn,at as wt,Vr as x,x as xn,Q as xt,Fr as y,S as yn,Je as yt,kr as z,Ae as zt};
+
+=== GREP COUNTS ===
+jsxDEV matches: 2
+development matches: 0
+__REACT_DEVTOOLS matches: 6
+react-dom matches: 0
+react.element matches: 0
+react.transitional.element matches: 2
+jsx-runtime matches: 0
+jsx-dev-runtime matches: 0
+
+=== GREP CONTEXT (jsxDEV / __REACT_DEVTOOLS / development / react-dom / jsx-dev-runtime) ===
+splice(0,t+1),K.thrownErrors.push(n)}finally{Te=!1}}}typeof __REACT_DEVTOOLS_GLOBAL_HOOK__<`u`&&typeof __REACT_DEVTOOLS_GLOBAL_HOOK__.re
+gisterInternalModuleStart==`function`&&__REACT_DEVTOOLS_GLOBAL_HOOK__.registerInternalModuleStart(Error());var L=Sy
+ion(){return O().useTransition()},e.version=`19.3.1`,typeof __REACT_DEVTOOLS_GLOBAL_HOOK__<`u`&&typeof __REACT_DEVTOOLS_GLOBAL_HOOK__.re
+gisterInternalModuleStop==`function`&&__REACT_DEVTOOLS_GLOBAL_HOOK__.registerInternalModuleStop(Error())})()})),u=
+rray. You are likely explicitly calling React.jsxs or React.jsxDEV. Use the Babel transform instead.`)}else p(f)}if(M.call(n,`
+tack_bottom_frame.bind(h,o)(),R=P(i(o)),z={};e.Fragment=v,e.jsxDEV=function(e,t,n,r){var a=1e4>j.recentlyCreatedOwnerStacks++;
+
+=== EXPORTS ===
+export{yn as $,De as $t,dr as A,lt as At,nr as B,ke as Bt,Pr as C,u as Cn,$e as Ct,zr as D,qe as Dt,Br as E,Qe as Et,_r as F,Ie as Ft,qn as G,xe as Gt,lr as H,Te as Ht,Er as I,Ne as It,Jn as J,_e as Jt,Yn as K,Ce as Kt,Mr as L,Me as Lt,mr as M,Z as Mt,Ar as N,Y as Nt,Lr as O,tt as Ot,Cr as P,X as Pt,on as Q,ge as Qt,Sr as R,je as Rt,Ur as S,y as Sn,et as St,Rr as T,c as Tn,ot as Tt,Xn as U,ve as Ut,rr as V,Oe as Vt,Kn as W,we as Wt,Mn as X,be as Xt,Hn as Y,Ee as Yt,tn as Z,J as Zt,Jr as _,w as _n,st as _t,ii as a,U as an,Et as at,Ir as b,b as bn,dt as bt,ri as c,G as cn,ft as ct,ei as d,ie as dn,vt as dt,ye as en,Zt as et,Qr as f,V as fn,ut as ft,Gr as g,k as gn,rt as gt,Yr as h,O as hn,Ye as ht,Ti as i,se as in,Nt as it,fr as j,ct as jt,pr as k,Ue as kt,ti as l,le as ln,gt as lt,Xr as m,j as mn,Xe as mt,Ei as n,he as nn,qt as nt,yi as o,oe as on,Dt as ot,qr as p,A as pn,We as pt,Gn as q,Se as qt,Di as r,ue as rn,Mt as rt,ni as s,ae as sn,At as st,ki as t,de as tn,Kt as tt,$r as u,H as un,pt as ut,Kr as v,C as vn,nt as vt,Hr as w,o as wn,at as wt,Vr as x,x as xn,Q as xt,Fr as y,S as yn,Je as yt,kr as z,Ae as zt}
+
+=== IMPORTED BY ===
+dist/assets/index-CCMOiBaq.js
+dist/assets/CompositionAnalysisPanel-Cp16kWFs.js
+dist/assets/LessonsView-BlM3jdcK.js
+dist/assets/MetricsDashboard-DGXgQ5N6.js
+dist/assets/MidiSetupPanel-DO4QsP1G.js
+dist/assets/RepertoireLibrary-RLQXHLXh.js
+dist/assets/ReviewQueueView-D8GXfOzU.js
+dist/assets/SkillMapView-Cjm8da4I.js
+dist/assets/book-open-BiicebrQ.js
+dist/assets/pianoSynth-XoAY4pxe.js
+dist/assets/play-CKlZKWQq.js
+dist/assets/preparationPlanStore-BpDyUT_Z.js
+dist/assets/rotate-ccw-DOiqUebl.js
+dist/assets/search-V5MYPuo4.js
+dist/assets/upload-C9E3SXvS.js
+dist/index.html
+dist/sw.js
+
+=== COMPARISON: NODE_ENV=production npm run build ===
+PROD_CHUNK=dist/assets/jsx-runtime--FLZ-h4H.js
+SIZE_BYTES=278816
+jsxDEV matches: 0
+development matches: 0
+__REACT_DEVTOOLS matches: 0
+react.transitional.element matches: 2

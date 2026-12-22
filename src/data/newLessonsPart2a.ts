@@ -1,20 +1,5 @@
-import type { NoteEvent } from '../types/music';
 import type { Lesson } from './lessons';
-
-type TupleNote = [number, number, number, 'right' | 'left', number?, boolean?, number?];
-
-function makeNotes(prefix: string, tuples: TupleNote[]): NoteEvent[] {
-  return tuples.map(([midi, startBeat, durationBeats, hand, finger, preferFlats, velocity], idx) => ({
-    id: `${prefix}-${idx}`,
-    midi,
-    startBeat,
-    durationBeats,
-    hand,
-    finger,
-    velocity: velocity ?? (hand === 'right' ? 88 : 76),
-    ...(preferFlats !== undefined ? { preferFlats } : {}),
-  }));
-}
+import { makeNotes } from './phase11NewLessonsHelpers';
 
 export const NEW_LESSONS_PART_2A: Lesson[] = [
   // L6.2

@@ -443,7 +443,10 @@ export const PianoRollView: React.FC<PianoRollViewProps> = React.memo(({
   }, []);
 
   return (
-    <div className="relative w-full rounded-t-2xl border border-b-0 border-[#E4E7EC] dark:border-[#222938] bg-[#E5E7EB] dark:bg-[#0B0E14] px-1.5 sm:px-2 pt-1.5 sm:pt-2 overflow-hidden">
+    <div
+      data-musical-surface="true"
+      className="relative w-full rounded-t-2xl border border-b-0 border-[#E4E7EC] dark:border-[#222938] bg-[#E5E7EB] dark:bg-[#0B0E14] px-1.5 sm:px-2 pt-1.5 sm:pt-2 overflow-hidden"
+    >
       {/* Unobtrusive RH / LH Color Legend inside top-right corner */}
       <div className="pointer-events-none absolute top-3 right-3.5 z-10 flex items-center gap-3 rounded-md bg-white/80 dark:bg-[#0B0E14]/80 backdrop-blur-xs px-2.5 py-1 text-[11px] font-medium text-slate-700 dark:text-slate-300 border border-[#E4E7EC]/70 dark:border-[#222938]/80">
         <span className="inline-flex items-center gap-1.5">

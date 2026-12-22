@@ -7,6 +7,7 @@ import {
 import { GeneratedExercise, SightReadingAnswerPayload } from '../learning/exercise/exerciseTypes';
 import { NoteAttempt, PracticeSessionRecord } from '../types/music';
 import { PracticeWorkspace } from './PracticeWorkspace';
+import type { PracticeTransportState } from '../learning/practiceNavigation';
 
 interface SightReadingExerciseViewProps {
   exercise: GeneratedExercise;
@@ -26,6 +27,7 @@ interface SightReadingExerciseViewProps {
   onSessionComplete: (record: PracticeSessionRecord) => void;
   onOpenLibrary: () => void;
   onNextExercise?: () => void;
+  onTransportStateChange?: (state: PracticeTransportState | null) => void;
   onExcerptExposed?: (exercise: GeneratedExercise) => void;
   isFirstAttempt?: boolean;
 }
@@ -56,6 +58,7 @@ export const SightReadingExerciseView: React.FC<SightReadingExerciseViewProps> =
   onSessionComplete,
   onOpenLibrary,
   onNextExercise,
+  onTransportStateChange,
   onExcerptExposed,
   isFirstAttempt = payload.isFirstAttempt ?? true,
 }) => {
@@ -313,6 +316,7 @@ export const SightReadingExerciseView: React.FC<SightReadingExerciseViewProps> =
           onOpenLibrary={onOpenLibrary}
           showInstructionalKeyHighlights={!payload.hintsDisabled && showKeyHighlights}
           onToggleInstructionalKeyHighlights={!payload.hintsDisabled ? onToggleKeyHighlights : undefined}
+          onTransportStateChange={onTransportStateChange}
         />
       )}
     </div>

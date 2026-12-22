@@ -11,6 +11,11 @@ export const SCHEMA_VERSION_KEY = 'clave_storage_schema_version';
 export const ONBOARDING_DISMISSED_KEY = 'clave_onboarding_dismissed_v1';
 export const COMPOSITION_ANALYSIS_KEY = 'clave_composition_analyses_v1';
 export const PREPARATION_PLAN_KEY = 'clave_preparation_plans_v1';
+export const LIBRARY_METADATA_KEY = 'clave_library_metadata_v1';
+export const SAMPLE_LIBRARY_KEY = 'clave_sample_library_v1';
+export const UI_ACCESSIBILITY_KEY = 'clave_ui_accessibility_v1';
+export const TEACHER_WORKSPACE_KEY = 'clave_teacher_workspace_v1';
+export const CONTINUOUS_PRACTICE_FLAG_STORAGE_KEY = 'clave_flag_continuous_practice';
 
 export const MANAGED_STORAGE_KEYS = [
   SESSIONS_KEY,
@@ -22,6 +27,10 @@ export const MANAGED_STORAGE_KEYS = [
   REPERTOIRE_EXPOSURE_KEY,
   COMPOSITION_ANALYSIS_KEY,
   PREPARATION_PLAN_KEY,
+  LIBRARY_METADATA_KEY,
+  SAMPLE_LIBRARY_KEY,
+  UI_ACCESSIBILITY_KEY,
+  TEACHER_WORKSPACE_KEY,
   THEME_KEY,
   ACTIVE_PIECE_KEY,
   ONBOARDING_DISMISSED_KEY,
