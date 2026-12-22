@@ -1,6 +1,32 @@
 # Clave — Piano Practice Studio
 
-Minimalist, local-first adaptive piano learning application built with React, Vite, TypeScript, Tailwind CSS, Web Audio, Web MIDI, and offline PWA caching.
+[**Clave**](https://github.com/gship-it312/Clave) is an **open-source piano practice studio** and offline-first PWA built with React, Vite, TypeScript, Tailwind CSS, Web Audio, and Web MIDI. Learn piano with **USB MIDI** controllers, **real-time feedback**, **sight-reading**, **ear training**, and **MusicXML / MIDI / ABC import**, all with **local-first privacy**—requiring no account, backend, or cloud upload.
+
+## Key Features
+
+- **Interactive Keyboard, Grand Staff & Beat-Sheet Practice:** Synchronized on-screen keyboard, grand staff notation, and beat-sheet views with real-time timing/pitch feedback in **Flow** and **Wait** modes.
+- **USB MIDI & Flexible Input Fallbacks:** Plug-and-play Web MIDI support (including CC64 sustain pedal), alongside QWERTY keyboard mapping, touch input, and local **Microphone Analysis** fallback.
+- **Adaptive Curriculum & Skill Tracking:** Guided multi-stage lessons, mastery tracking across pitch/rhythm/technique/ear domains, spaced review queue, and a parametric **sight-reading** generator.
+- **Multi-Format Import, Export & Draft OMR:** Import and export **MusicXML**, compressed **MXL**, **MIDI**, **ABC**, **CSV**, and **JSON** scores, plus a local draft **OMR** sheet-music scanner.
+- **Local Sample Manager & Custom Instruments:** Ships with **30 bundled Salamander Grand Piano samples** and an offline Sample Manager / `.clavepack` instrument creator stored locally via IndexedDB.
+- **10 Interface Languages:** Full localization across **English, Russian, Romanian, Ukrainian, German, Spanish, French, Italian, Portuguese, and Polish**.
+- **100% Offline PWA & Android Shell:** Works offline via Workbox precaching or as a Capacitor **Android** shell, with strict local-only privacy and JSON backup/restore.
+
+## Browser & MIDI Compatibility
+
+| Browser / Platform | Core Studio, Audio & Touch / QWERTY | Web MIDI (`navigator.requestMIDIAccess`) | Offline PWA Support |
+| --- | --- | --- | --- |
+| **Chrome / Edge / Opera / Samsung Internet** | Supported | **Native Web MIDI** (HTTPS / `localhost`) | Supported (installable PWA) |
+| **Firefox 108+** | Supported | **Native Web MIDI** (prompts for Site Permission Add-On) | Partial (Service Worker cache) |
+| **macOS Safari 18.4+** | Supported | Not native; works with the optional third-party [Web MIDI for Safari](https://triglavmodular.hu/mods/safari-webmidi/) extension, or use Chrome / Edge / Firefox | Supported ("Add to Home Screen") |
+| **iOS / iPadOS (Safari, Chrome, Firefox)** | Supported | WebKit has no Web MIDI; use **Web MIDI Browser** from the App Store, touch keys, or Microphone Analysis | Supported ("Add to Home Screen") |
+
+## Architecture & Security Highlights
+
+- **Local-first zero-backend design:** All progress, audio samples, and diagnostics remain strictly in browser `localStorage` and `IndexedDB` with zero telemetry or network tracking.
+- **Strict Content Security Policy (CSP):** Enforces `default-src 'self'`, `frame-ancestors 'none'`, SHA-256 inline script hashing, and least-privilege `Permissions-Policy` (`midi=(self)`, `microphone=(self)`, `camera=()`, `geolocation=()`).
+- **Hardened streaming ZIP & XML importers:** Bounded decompression, entry limits, and XML entity safeguards across `.mxl`, MusicXML, and `.clavepack` imports.
+- **Comprehensive verification:** Backed by **563 passing unit tests** (musical invariants, security boundaries, SSR, and architecture checks) plus a real-Chromium **Playwright offline PWA smoke test**.
 
 ## Run Locally
 
@@ -43,14 +69,6 @@ npx playwright install chromium
   ```bash
   npm run verify
   ```
-
-## Browser Support
-
-| Feature | Chrome / Edge (Chromium) | Firefox | Safari (macOS & iOS) |
-| --- | --- | --- | --- |
-| Core studio, Web Audio & QWERTY / touch input | Supported | Supported | Supported |
-| Web MIDI (`navigator.requestMIDIAccess`) | Supported (Chrome 43+ / Edge 79+, HTTPS) | Supported (Firefox 108+, permission prompt, HTTPS) | Not built-in natively — use Chrome/Edge/Firefox 108+ or Web MIDI for Safari extension (macOS); Web MIDI Browser, touch, or Microphone Analysis (iOS) |
-| Offline PWA install & caching | Supported | Partial (cached offline via Service Worker) | Supported ("Add to Home Screen") |
 
 ## Sustain Pedal (CC64) Manual Hardware Verification
 

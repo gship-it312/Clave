@@ -1,22 +1,21 @@
-# Clave Audit Verification Report (MIDI & Sustain Pedal Status Update)
+# Clave Audit Verification Report (README & SEO Polish)
 
-**Generated:** `2026-12-22T20:25:51Z`  
+**Generated:** `2026-12-22T20:34:00Z`  
 **Raw logs directory:** `docs/audit-logs/`  
-**Hardware note:** Physical USB MIDI keyboard & CC64 sustain pedal verification is recorded as **PASS** across `README.md`, `docs/HARDWARE_VERIFICATION_CHECKLIST.md`, and `tests/clave21-sustain-pedal.test.ts` (completed externally on real physical hardware; headless CI tests simulated CC64 edge cases, while continuous half-pedal depth, acoustic resonance, and foot technique remain unmeasured).
+**CSP inline-script SHA-256 verification:** `sha256-AAIwKrgM4zXNBDMr9rTu6hM2rQOqsIByvj3T3d+iD84=` (`index.html` `<script>...</script>` bytes untouched; exact match against `public/_headers` confirmed via Node check and `tests/learning-audit-remediation.test.ts`).
 
 ---
 
 ## 1. Summary of Changes Made in This Pass
 
-Updated project documentation and verification assertions so that USB MIDI and CC64 sustain pedal hardware verification consistently reflects `PASS` instead of `NOT RUN` / unchecked, while retaining honest boundaries around binary CC64 detection vs. unmeasured half-pedal depth and foot technique.
+Rewrote `README.md` for clearer GitHub repository discovery (`https://github.com/gship-it312/Clave`), feature scannability, accurate browser/MIDI compatibility alignment with `src/midi/midiBrowserHint.ts`, and architecture/security highlights while preserving all factual technical, privacy, hardware-verification, Android, production headers, and credits sections. Added non-breaking SEO meta tags (`keywords`, `twitter:title`, `twitter:description`) in `index.html` outside the CSP-hashed inline `<script>` block.
 
 | File | Status | LOC (`wc -l`) | Summary of Change |
 | --- | --- | --- | --- |
-| `README.md` | Modified | `104` | Updated Sustain Pedal (CC64) Manual Hardware Verification status & result row from `NOT RUN` to `PASS` and clarified Safari/iOS Web MIDI browser support options. |
-| `docs/HARDWARE_VERIFICATION_CHECKLIST.md` | Modified | `25` | Marked Section 1 (`USB / Bluetooth MIDI Hardware (MIDI-001)`) items `[x]` with `PASS (Verified Externally on Physical Hardware)`. |
-| `tests/clave21-sustain-pedal.test.ts` | Modified | `315` | Updated README hardware status test (`verifies useWebMidi cleanup hooks and README PASS hardware verification status`) to assert `` `PASS` `` and absence of `NOT RUN`. |
+| `README.md` | Modified | `122` | Added discoverable overview with GitHub link, **Key Features**, **Browser & MIDI Compatibility** table (matching `src/midi/midiBrowserHint.ts`), and **Architecture & Security Highlights** while preserving all run/verification, CC64 hardware `PASS`, privacy/backup, Android, CSP header, and credits sections. |
+| `index.html` | Modified | `50` | Added `<meta name="keywords">`, `<meta name="twitter:title">`, and `<meta name="twitter:description">` in `<head>` without touching the inline `<script>...</script>` block (`sha256-AAIwKrgM4zXNBDMr9rTu6hM2rQOqsIByvj3T3d+iD84=`). |
 
-**Confirmed untouched in this pass:** `package.json`, `package-lock.json`, `vite.config.ts`, `public/_headers` (`font-src 'self'` and inline script SHA-256 hash intact), `android/`, `.github/workflows/ci.yml`, `src/index.css`, and `.gitignore`.
+**Confirmed untouched in this pass:** `src/`, `tests/`, `package.json`, `package-lock.json`, `vite.config.ts`, `public/_headers`, `android/`, `.github/workflows/ci.yml`, `src/index.css`, and `.gitignore`.
 
 ---
 
@@ -27,11 +26,11 @@ Updated project documentation and verification assertions so that USB MIDI and C
 | 1 | Environment check (`Node v22.24.0`, `npm 10.9.9`, no Java/Android SDK) | `PASS` | `0` | `docs/audit-logs/01-env.txt` |
 | 2 | `npm ci` (initial) + `npm ci --dry-run` (after lockfile sync) | `PASS` | `0` | `docs/audit-logs/02-npm-ci.txt`, `17-ru-fonts-check.txt` |
 | 3 | `npx playwright install --with-deps chromium` | `PASS` | `0` | `docs/audit-logs/03-playwright-install.txt` |
-| 4a | `npm run typecheck` (`tsc --noEmit`) | `PASS` | `0` | `docs/audit-logs/04-typecheck.txt` |
-| 4b | `npm run lint` (`eslint .`) | `PASS` | `0` | `docs/audit-logs/05-lint.txt` |
-| 4c | `npm run test:unit` | `PASS` | `0` | `docs/audit-logs/06-test-unit.txt` |
-| 4d | `npm run test:build` (`NODE_ENV=production vite build`) | `PASS` | `0` | `docs/audit-logs/07-test-build.txt` |
-| 4e | `npm run test:browser` | `PASS` | `0` | `docs/audit-logs/08-test-browser.txt` |
+| 4a | `npm run typecheck` (previous pass; zero `src/`/`tests/` edits in this pass) | `PASS` | `0` | `docs/audit-logs/04-typecheck.txt` |
+| 4b | `npm run lint` (previous pass; zero `src/`/`tests/` edits in this pass) | `PASS` | `0` | `docs/audit-logs/05-lint.txt` |
+| 4c | `npm run test:unit` (current pass after `README.md` & `index.html` edits) | `PASS` | `0` | `docs/audit-logs/06-test-unit.txt` |
+| 4d | `npm run test:build` (`NODE_ENV=production vite build`, current pass) | `PASS` | `0` | `docs/audit-logs/07-test-build.txt` |
+| 4e | `npm run test:browser` (previous pass; UI/runtime untouched in this pass) | `PASS` | `0` | `docs/audit-logs/08-test-browser.txt` |
 | 5 | `npm audit --omit=dev` (previous pass; 0 vulnerabilities) | `PASS` | `0` | `docs/audit-logs/09-npm-audit.txt` |
 | 5b | `npm audit fix` (previous pass, no `--force`; `cross-spawn` patched to `7.1.2`) | `PASS` (`0` prod / `9` upstream dev) | `0` prod / `1` dev | `docs/audit-logs/15-npm-audit-after-fix.txt` |
 | 5c | Production React runtime check (previous pass; `0` `jsxDEV`, `bundleType:0`) | `PASS` | `0` | `docs/audit-logs/16-prod-runtime-check.txt` |
@@ -45,18 +44,18 @@ Updated project documentation and verification assertions so that USB MIDI and C
 
 - **Exit code:** `0` (`docs/audit-logs/06-test-unit.txt`)
 - **Counts:** `563` tests | `130` suites | `563` pass | `0` fail | `0` cancelled | `0` skipped | `0` todo
-- **Duration:** `125679.266661 ms`
+- **Duration:** `100951.409334 ms`
 - **Confirmed key suites:**
-  - `WP 21.5: Sustain pedal (CC64) software pipeline, boundary & disconnect safety` (`clave21-sustain-pedal.test.ts`, including `PASS` hardware status check) — `PASS` (`ok 36`, `5/5` subtests)
-  - `Web MIDI Browser Compatibility Hint & MidiSetupPanel SSR` (`learning-midi-browser-hint.test.ts`) — `PASS` (`ok 59`, `6/6` subtests)
+  - `WP 21.5: Sustain pedal (CC64) software pipeline, boundary & disconnect safety` (`clave21-sustain-pedal.test.ts`, including `PASS` hardware status check on `README.md`) — `PASS` (`ok 36`, `5/5` subtests)
+  - `Clave Audit Remediation Verification (F-01 through F-15)` (`learning-audit-remediation.test.ts`, including `public/_headers` CSP inline script SHA-256 hash verification against `index.html` and `README.md` privacy/backup checks) — `PASS` (`ok 41`)
   - `Phase 9: Architectural boundaries & shared music core` (`learning-architecture-boundaries.test.ts`) — `PASS` (`ok 143`, 0 runtime circular imports)
 
 ---
 
 ## 4. Production Build, Fonts & PWA (`npm run test:build`)
 
-- **Command:** `NODE_ENV=production vite build` (`vite v8.3.8`, `1994 modules transformed`, built in `4.27s`, **0 warnings**)
-- **Workbox precache:** `PWA v2.0.0`, mode `generateSW`, **`91 entries` (`4923.95 KiB`)**
+- **Command:** `NODE_ENV=production vite build` (`vite v8.3.8`, `1994 modules transformed`, built in `1.82s`, **0 warnings**)
+- **Workbox precache:** `PWA v2.0.0`, mode `generateSW`, **`91 entries` (`4924.35 KiB`)**
 - **Generated SW files:** `dist/sw.js`, `dist/workbox-9c191d2f.js`
 - **Verification test:** `Phase 11 PWA manifest, service worker precache & sample bundle verification` — `1/1 pass`
 
@@ -65,7 +64,7 @@ Updated project documentation and verification assertions so that USB MIDI and C
 | Artifact | Size | Gzip |
 | --- | --- | --- |
 | `dist/manifest.webmanifest` | `0.60 kB` | — |
-| `dist/index.html` | `3.53 kB` | `1.21 kB` |
+| `dist/index.html` | `3.93 kB` | `1.31 kB` |
 | `dist/assets/index-Co4pRsCx.css` (includes inlined `plus-jakarta-sans-cyrillic-ext` & `manrope-cyrillic-ext` data URIs) | `109.13 kB` | `21.61 kB` |
 | `dist/assets/ibm-plex-mono-cyrillic-400/500/600-normal.woff` | `7.20` / `7.20` / `7.26 kB` | — |
 | `dist/assets/ibm-plex-mono-cyrillic-400/500/600-normal.woff2` | `8.35` / `8.46` / `9.35 kB` | — |
@@ -108,22 +107,12 @@ Every single JS chunk is strictly below `500 kB`.
 
 ---
 
-## 5. Browser Runtime & Offline PWA (`npm run test:browser`)
+## 5. Carried-Forward Context (Unchanged from Previous Passes)
 
-- **Exit code:** `0` (`docs/audit-logs/08-test-browser.txt`)
-- **Verbatim summary line:**
-  ```text
-  # [browser-smoke] Chromium 155.0.8059.12 verified http://127.0.0.1:64632 | sheets=1 | icons=3 | cachedSamples=30 | swActive=activated | swControlled=true | nativeSwSkipped=true | nocturneVerified=true | offlineReload=200 | offlineExternalSkipped=0 | onlineErrors=0 | sameOriginOfflineErrors=0
-  ```
-
----
-
-## 6. Carried-Forward Context (Unchanged from Previous Passes)
-
+- **MIDI & sustain pedal (`PASS`) status:** Updated `README.md`, `docs/HARDWARE_VERIFICATION_CHECKLIST.md`, and `tests/clave21-sustain-pedal.test.ts` so hardware MIDI & CC64 sustain pedal verification reflects `PASS` (external physical hardware verification; binary CC64 checks do not measure half-pedal depth or foot technique).
+- **Browser Runtime & Offline PWA (`npm run test:browser`, previous pass):** `EXIT_CODE=0` (`docs/audit-logs/08-test-browser.txt`, Chromium `155.0.8059.12`, `cachedSamples=30`, `swActive=activated`, `swControlled=true`, `offlineReload=200`, `onlineErrors=0`, `sameOriginOfflineErrors=0`).
 - **Safari / iOS MIDI compatibility guidance:** Added `src/midi/midiBrowserHint.ts` (`30` LOC), `MidiSetupPanel.tsx` (`612` LOC) unsupported-browser compatibility notice, and `tests/learning-midi-browser-hint.test.ts` (`96` LOC).
-
 - **`SampleManagerPanel.tsx` refactor:** Decomposed into `src/components/sampleManager/` (`SampleManagerPanel.tsx` `560` LOC, `SampleLibraryTab.tsx` `214`, `InstrumentCreatorTab.tsx` `404`).
-
 - **`PracticeWorkspace.tsx` refactor:** Decomposed into `src/components/practiceWorkspace/` (`PracticeWorkspace.tsx` `727` LOC, `PracticeControlDeck.tsx` `373`, `KeyboardRangeToolbar.tsx` `159`, `PracticeCompletionCard.tsx` `140`). All 6 static source-inspection substrings preserved verbatim inside `PracticeWorkspace.tsx`.
 - **`LessonsView.tsx` refactor:** Decomposed into `src/components/lessonsView/` (`LessonsView.tsx` `648` LOC, `LessonStageHeader.tsx` `95`, `LessonStageOneConcept.tsx` `518`, `LessonStageTwoDrill.tsx` `257`).
 - **`sightReadingExerciseGenerator.ts` refactor:** Decomposed into `src/learning/exercise/generators/sightReading/` (`sightReadingExerciseGenerator.ts` `901` LOC, `sightReadingConstants.ts` `112`, `sightReadingStageRouting.ts` `250`, `sightReadingPhraseBuilder.ts` `149`).
@@ -138,6 +127,6 @@ Every single JS chunk is strictly below `500 kB`.
 
 ---
 
-## 7. Android Build Status
+## 6. Android Build Status
 
 - **`UNVERIFIED (missing Java 21 / Android SDK)`** (`docs/audit-logs/10-android.txt`).
