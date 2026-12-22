@@ -64,7 +64,7 @@ dist/assets/exercise-views-CNxcgYM4.js                              285.84 kB �
 dist/assets/composition-intel-DhVwu96k.js                           331.94 kB │ gzip:  97.87 kB
 dist/assets/data-repertoire-Buz7kCit.js                             470.99 kB │ gzip: 125.45 kB
 
-✓ built in 3.90s
+✓ built in 4.27s
 
 PWA v2.0.0
 mode      generateSW
@@ -76,7 +76,7 @@ TAP version 13
 # Subtest: Phase 11 PWA manifest, service worker precache & sample bundle verification
 ok 1 - Phase 11 PWA manifest, service worker precache & sample bundle verification
   ---
-  duration_ms: 4.133108
+  duration_ms: 10.833698
   type: 'test'
   ...
 1..1
@@ -87,5 +87,5 @@ ok 1 - Phase 11 PWA manifest, service worker precache & sample bundle verificati
 # cancelled 0
 # skipped 0
 # todo 0
-# duration_ms 936.652194
+# duration_ms 921.140061
 EXIT_CODE=0

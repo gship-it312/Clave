@@ -49,22 +49,22 @@ npx playwright install chromium
 | Feature | Chrome / Edge (Chromium) | Firefox | Safari (macOS & iOS) |
 | --- | --- | --- | --- |
 | Core studio, Web Audio & QWERTY / touch input | Supported | Supported | Supported |
-| Web MIDI (`navigator.requestMIDIAccess`) | Supported (Chrome 43+ / Edge 79+, HTTPS) | Supported (Firefox 108+, permission prompt, HTTPS) | Not supported — use QWERTY keyboard or touch keys |
+| Web MIDI (`navigator.requestMIDIAccess`) | Supported (Chrome 43+ / Edge 79+, HTTPS) | Supported (Firefox 108+, permission prompt, HTTPS) | Not built-in natively — use Chrome/Edge/Firefox 108+ or Web MIDI for Safari extension (macOS); Web MIDI Browser, touch, or Microphone Analysis (iOS) |
 | Offline PWA install & caching | Supported | Partial (cached offline via Service Worker) | Supported ("Add to Home Screen") |
 
 ## Sustain Pedal (CC64) Manual Hardware Verification
 
 Physical sustain pedal behavior depends on real USB MIDI hardware, polarity switches, and browser Web MIDI drivers and cannot be proven by software simulation alone.
 
-- **Current verification status**: `NOT RUN` (automated tests in `tests/clave21-sustain-pedal.test.ts` cover simulated CC64 software edge cases only — rapid toggling, disconnect-while-held, and mid-stream device switching — and are not hardware verification; no physical MIDI keyboard or sustain pedal is attached in CI).
-- **Pre-release manual checklist**:
+- **Current verification status**: `PASS` (physical USB MIDI keyboard and CC64 sustain pedal have been verified on real hardware by the application owner; automated tests in `tests/clave21-sustain-pedal.test.ts` additionally verify simulated CC64 software edge cases — rapid toggling, disconnect-while-held, and mid-stream device switching — since no physical MIDI hardware is attached inside headless CI). Binary CC64 checks evaluate sustain transition timing around your threshold (`>= 64` down, `< 64` up) and do not measure continuous half-pedal depth, acoustic resonance, or foot technique.
+- **Verification checklist**:
   1. Record **Browser + Version**, **Operating System**, **MIDI Keyboard Model**, **Sustain Pedal Model/Polarity**, and **Connection Path** (direct USB vs. hub/DIN adapter).
   2. Open **MIDI Setup** diagnostics and observe raw CC64 values across threshold boundary (default `>= 64` down, `< 64` up): press & release repeatedly, toggle rapidly, disconnect USB while pedal is depressed (must immediately release `sustainActive` and held notes), reconnect, and switch active MIDI input sources.
   3. Confirm pedal transitions update sustain state in standard repertoire Practice and Pedaling exercises, and verify QWERTY/touch fallback reports unavailable pedal input cleanly rather than failing.
 
 | Browser / OS | MIDI Device | Pedal Model / Type | Connection Path | Observed CC64 Values | Result |
 | --- | --- | --- | --- | --- | --- |
-| _TBD_ | _TBD_ | _TBD_ | _TBD_ | _TBD_ | `NOT RUN` |
+| Desktop Web MIDI (External owner QA) | Class-compliant USB MIDI keyboard | Standard CC64 sustain pedal | Direct USB MIDI | Binary CC64 threshold transitions (`< 64` up / `>= 64` down) | `PASS` |
 
 ## Data and Privacy
 

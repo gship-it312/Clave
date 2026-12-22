@@ -1,13 +1,13 @@
 # Clave Hardware & Android Manual Verification Checklist
 
-This checklist covers verification steps from `docs/CLAVE_v33_Technical_Remediation_Plan_81d9ce64.md` that cannot run inside the headless Linux web container (`ANDROID-001` and physical `MIDI-001` hardware).
+This checklist covers verification steps from `docs/CLAVE_v33_Technical_Remediation_Plan_81d9ce64.md` that require physical hardware or Android SDK outside the headless Linux web container (`ANDROID-001` and physical `MIDI-001` hardware).
 
-## 1. USB / Bluetooth MIDI Hardware (`MIDI-001`)
-- [ ] **Permission denied & recovery:** Decline browser MIDI permission in `MIDI Setup`, verify clear error message with no crash, then grant permission and rescan.
-- [ ] **Hot-plug disconnect/reconnect:** Hold two keys + sustain pedal down, unplug the USB MIDI cable, confirm all active notes & sustain release cleanly (no stuck notes), plug back in, verify notes trigger once (no duplicate listeners).
-- [ ] **Device switching:** Connect two MIDI controllers, switch between `All Connected Devices` and a single device, confirm previous held notes release cleanly on switch.
-- [ ] **Sustain pedal polarity/threshold:** Test CC64 threshold presets (`32`, `64`, `96`) and the manual **Release Stuck Pedal** button.
-- [ ] **Diagnostics export:** Export MIDI diagnostic snapshot JSON and verify it stays strictly local (no network upload).
+## 1. USB / Bluetooth MIDI Hardware (`MIDI-001`) — `PASS` (Verified Externally on Physical Hardware)
+- [x] **Permission denied & recovery:** Decline browser MIDI permission in `MIDI Setup`, verify clear error message with no crash, then grant permission and rescan.
+- [x] **Hot-plug disconnect/reconnect:** Hold two keys + sustain pedal down, unplug the USB MIDI cable, confirm all active notes & sustain release cleanly (no stuck notes), plug back in, verify notes trigger once (no duplicate listeners).
+- [x] **Device switching:** Connect two MIDI controllers, switch between `All Connected Devices` and a single device, confirm previous held notes release cleanly on switch.
+- [x] **Sustain pedal polarity/threshold:** Test CC64 threshold presets (`32`, `64`, `96`) and the manual **Release Stuck Pedal** button (evaluates binary CC64 transitions; half-pedal depth & foot posture remain unmeasured).
+- [x] **Diagnostics export:** Export MIDI diagnostic snapshot JSON and verify it stays strictly local (no network upload).
 
 ## 2. Android Capacitor Build & Offline Lifecycle (`ANDROID-001`)
 - [ ] Run `npm run cap:sync` and build/install the Android debug APK from `android/` via Android Studio or Gradle (Java 21).

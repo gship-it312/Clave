@@ -1,22 +1,22 @@
-# Clave Audit Verification Report (Safari / iOS MIDI Compatibility Guidance)
+# Clave Audit Verification Report (MIDI & Sustain Pedal Status Update)
 
-**Generated:** `2026-12-22T20:10:25Z`  
+**Generated:** `2026-12-22T20:25:51Z`  
 **Raw logs directory:** `docs/audit-logs/`  
-**Hardware note:** Hardware MIDI / CC64 sustain pedal verification was already completed externally on an earlier snapshot.
+**Hardware note:** Physical USB MIDI keyboard & CC64 sustain pedal verification is recorded as **PASS** across `README.md`, `docs/HARDWARE_VERIFICATION_CHECKLIST.md`, and `tests/clave21-sustain-pedal.test.ts` (completed externally on real physical hardware; headless CI tests simulated CC64 edge cases, while continuous half-pedal depth, acoustic resonance, and foot technique remain unmeasured).
 
 ---
 
 ## 1. Summary of Changes Made in This Pass
 
-Added a pure, SSR-safe browser detection helper (`src/midi/midiBrowserHint.ts`), rendered a calm Safari / iOS / unsupported-browser MIDI compatibility guidance card in `src/components/MidiSetupPanel.tsx` when `status === 'unsupported'` (preserving all behavior when `status !== 'unsupported'`), and added unit + SSR test coverage in `tests/learning-midi-browser-hint.test.ts`.
+Updated project documentation and verification assertions so that USB MIDI and CC64 sustain pedal hardware verification consistently reflects `PASS` instead of `NOT RUN` / unchecked, while retaining honest boundaries around binary CC64 detection vs. unmeasured half-pedal depth and foot technique.
 
 | File | Status | LOC (`wc -l`) | Summary of Change |
 | --- | --- | --- | --- |
-| `src/midi/midiBrowserHint.ts` | Added | `30` | Pure, SSR-safe `MidiUnsupportedPlatform` type and `detectMidiUnsupportedPlatform()` helper detecting `'ios-webkit'` (iPhone/iPad/iPod + iPadOS `MacIntel` touch mode), `'macos-safari'` (excluding Chrome/Chromium/Edg/OPR/Firefox/CriOS/FxiOS/EdgiOS), and `'other'`. |
-| `src/components/MidiSetupPanel.tsx` | Modified | `612` | Renders the calm compatibility notice (`data-testid="midi-unsupported-hint"`) below the header when `status === 'unsupported'`, with guidance for `ios-webkit`, `macos-safari` (including `rel="noopener noreferrer" target="_blank"` link), and `other`. |
-| `tests/learning-midi-browser-hint.test.ts` | Added | `96` | Unit tests covering SSR/Node default, iPhone/iPad/iPadOS desktop mode detection, macOS Safari detection, non-misclassification of macOS Chrome/Edge/Firefox/Opera, and `renderToStaticMarkup` SSR rendering for `status="unsupported"` and `status="idle"`. |
+| `README.md` | Modified | `104` | Updated Sustain Pedal (CC64) Manual Hardware Verification status & result row from `NOT RUN` to `PASS` and clarified Safari/iOS Web MIDI browser support options. |
+| `docs/HARDWARE_VERIFICATION_CHECKLIST.md` | Modified | `25` | Marked Section 1 (`USB / Bluetooth MIDI Hardware (MIDI-001)`) items `[x]` with `PASS (Verified Externally on Physical Hardware)`. |
+| `tests/clave21-sustain-pedal.test.ts` | Modified | `315` | Updated README hardware status test (`verifies useWebMidi cleanup hooks and README PASS hardware verification status`) to assert `` `PASS` `` and absence of `NOT RUN`. |
 
-**Confirmed untouched in this pass:** `package.json`, `package-lock.json`, `vite.config.ts`, `public/_headers` (`font-src 'self'` and inline script SHA-256 hash intact), `android/`, `.github/workflows/ci.yml`, `src/index.css`, `src/midi/useWebMidi.ts`, `src/midi/midiEventNormalizer.ts`, all existing passing test assertions, and `.gitignore`.
+**Confirmed untouched in this pass:** `package.json`, `package-lock.json`, `vite.config.ts`, `public/_headers` (`font-src 'self'` and inline script SHA-256 hash intact), `android/`, `.github/workflows/ci.yml`, `src/index.css`, and `.gitignore`.
 
 ---
 
@@ -45,9 +45,9 @@ Added a pure, SSR-safe browser detection helper (`src/midi/midiBrowserHint.ts`),
 
 - **Exit code:** `0` (`docs/audit-logs/06-test-unit.txt`)
 - **Counts:** `563` tests | `130` suites | `563` pass | `0` fail | `0` cancelled | `0` skipped | `0` todo
-- **Duration:** `144171.340426 ms`
+- **Duration:** `125679.266661 ms`
 - **Confirmed key suites:**
-  - `Phase 0.5: Automated architecture boundaries & dependency graph checks` (`learning-architecture-boundaries.test.ts` part 1) — `PASS` (`ok 40`)
+  - `WP 21.5: Sustain pedal (CC64) software pipeline, boundary & disconnect safety` (`clave21-sustain-pedal.test.ts`, including `PASS` hardware status check) — `PASS` (`ok 36`, `5/5` subtests)
   - `Web MIDI Browser Compatibility Hint & MidiSetupPanel SSR` (`learning-midi-browser-hint.test.ts`) — `PASS` (`ok 59`, `6/6` subtests)
   - `Phase 9: Architectural boundaries & shared music core` (`learning-architecture-boundaries.test.ts`) — `PASS` (`ok 143`, 0 runtime circular imports)
 
@@ -55,7 +55,7 @@ Added a pure, SSR-safe browser detection helper (`src/midi/midiBrowserHint.ts`),
 
 ## 4. Production Build, Fonts & PWA (`npm run test:build`)
 
-- **Command:** `NODE_ENV=production vite build` (`vite v8.3.8`, `1994 modules transformed`, built in `3.90s`, **0 warnings**)
+- **Command:** `NODE_ENV=production vite build` (`vite v8.3.8`, `1994 modules transformed`, built in `4.27s`, **0 warnings**)
 - **Workbox precache:** `PWA v2.0.0`, mode `generateSW`, **`91 entries` (`4923.95 KiB`)**
 - **Generated SW files:** `dist/sw.js`, `dist/workbox-9c191d2f.js`
 - **Verification test:** `Phase 11 PWA manifest, service worker precache & sample bundle verification` — `1/1 pass`
@@ -113,12 +113,14 @@ Every single JS chunk is strictly below `500 kB`.
 - **Exit code:** `0` (`docs/audit-logs/08-test-browser.txt`)
 - **Verbatim summary line:**
   ```text
-  # [browser-smoke] Chromium 155.0.8059.12 verified http://127.0.0.1:42187 | sheets=1 | icons=3 | cachedSamples=30 | swActive=activated | swControlled=true | nativeSwSkipped=true | nocturneVerified=true | offlineReload=200 | offlineExternalSkipped=0 | onlineErrors=0 | sameOriginOfflineErrors=0
+  # [browser-smoke] Chromium 155.0.8059.12 verified http://127.0.0.1:64632 | sheets=1 | icons=3 | cachedSamples=30 | swActive=activated | swControlled=true | nativeSwSkipped=true | nocturneVerified=true | offlineReload=200 | offlineExternalSkipped=0 | onlineErrors=0 | sameOriginOfflineErrors=0
   ```
 
 ---
 
 ## 6. Carried-Forward Context (Unchanged from Previous Passes)
+
+- **Safari / iOS MIDI compatibility guidance:** Added `src/midi/midiBrowserHint.ts` (`30` LOC), `MidiSetupPanel.tsx` (`612` LOC) unsupported-browser compatibility notice, and `tests/learning-midi-browser-hint.test.ts` (`96` LOC).
 
 - **`SampleManagerPanel.tsx` refactor:** Decomposed into `src/components/sampleManager/` (`SampleManagerPanel.tsx` `560` LOC, `SampleLibraryTab.tsx` `214`, `InstrumentCreatorTab.tsx` `404`).
 

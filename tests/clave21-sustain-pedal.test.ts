@@ -297,7 +297,7 @@ describe('WP 21.5: Sustain pedal (CC64) software pipeline, boundary & disconnect
     }
   });
 
-  it('verifies useWebMidi cleanup hooks and README NOT RUN hardware checklist status', () => {
+  it('verifies useWebMidi cleanup hooks and README PASS hardware verification status', () => {
     const webMidiSrc = fs.readFileSync(path.resolve('src/midi/useWebMidi.ts'), 'utf8');
     // Unmount and permission revocation both invoke detachAllInputs()
     assert.match(webMidiSrc, /return \(\) => \{\s*mountedRef\.current = false;\s*detachAllInputs\(\);/);
@@ -305,7 +305,8 @@ describe('WP 21.5: Sustain pedal (CC64) software pipeline, boundary & disconnect
 
     const readme = fs.readFileSync(path.resolve('README.md'), 'utf8');
     assert.match(readme, /Sustain Pedal \(CC64\) Manual Hardware Verification/);
-    assert.match(readme, /NOT RUN/);
+    assert.match(readme, /`PASS`/);
+    assert.doesNotMatch(readme, /NOT RUN/);
   });
 });
 
