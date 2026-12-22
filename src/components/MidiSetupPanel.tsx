@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Activity, Cable, CheckCircle2, Download, Info, Keyboard, RefreshCw, Trash2, Usb } from 'lucide-react';
+import { Activity, Cable, CheckCircle2, Download, ExternalLink, Info, Keyboard, RefreshCw, Trash2, Usb } from 'lucide-react';
 import { LastMidiMessage, MidiDeviceInfo } from '../types/music';
 import { useLastMidiMessage } from '../midi/lastMessageStore';
 import type {
@@ -10,6 +10,7 @@ import type {
 } from '../midi/midiEventNormalizer';
 import { midiToNoteName } from '../utils/musicTheory';
 import { MidiStatus } from '../midi/useWebMidi';
+import { detectMidiUnsupportedPlatform } from '../midi/midiBrowserHint';
 import { exportJsonFile } from '../utils/downloadBackup';
 import { SampleManagerPanel } from './SampleManagerPanel';
 import type { ActiveLocaleCode } from '../i18n';
@@ -76,6 +77,8 @@ export const MidiSetupPanel: React.FC<MidiSetupPanelProps> = ({
     selectedDeviceId === 'all'
       ? 'All Connected Devices (merged)'
       : devices.find((d) => d.id === selectedDeviceId)?.name ?? selectedDeviceId;
+
+  const unsupportedPlatform = status === 'unsupported' ? detectMidiUnsupportedPlatform() : null;
 
   const statusLabel =
     status === 'connected'
@@ -152,6 +155,75 @@ export const MidiSetupPanel: React.FC<MidiSetupPanelProps> = ({
           {status === 'connected' ? 'Rescan Devices' : 'Connect USB MIDI'}
         </button>
       </div>
+
+      {status === 'unsupported' && unsupportedPlatform && (
+        <section
+          aria-label="Browser MIDI Compatibility Guidance"
+          data-testid="midi-unsupported-hint"
+          className="rounded-2xl border border-amber-200/90 dark:border-amber-900/50 bg-amber-50/70 dark:bg-amber-950/20 p-5 space-y-3"
+        >
+          <div className="flex items-start gap-3">
+            <Info className="w-5 h-5 text-amber-700 dark:text-amber-300 shrink-0 mt-0.5" aria-hidden="true" />
+            <div className="space-y-2 text-xs sm:text-sm text-slate-700 dark:text-slate-300 leading-relaxed min-w-0 flex-1">
+              {unsupportedPlatform === 'ios-webkit' && (
+                <>
+                  <h2 className="text-sm sm:text-base font-display font-semibold text-slate-900 dark:text-slate-100">
+                    Web MIDI on iPhone &amp; iPad
+                  </h2>
+                  <p>
+                    Browsers on iOS and iPadOS (including Safari, Chrome, and Firefox on iOS) use WebKit, which does not include the Web MIDI API.
+                  </p>
+                  <p className="text-slate-600 dark:text-slate-300">
+                    To connect a USB or Bluetooth MIDI keyboard, open Clave inside{' '}
+                    <strong className="text-slate-900 dark:text-slate-100">Web MIDI Browser</strong> from the App Store — or continue right away using the on-screen touch keys or{' '}
+                    <strong className="text-slate-900 dark:text-slate-100">Microphone Analysis</strong> below.
+                  </p>
+                </>
+              )}
+
+              {unsupportedPlatform === 'macos-safari' && (
+                <>
+                  <h2 className="text-sm sm:text-base font-display font-semibold text-slate-900 dark:text-slate-100">
+                    Web MIDI on Safari (macOS)
+                  </h2>
+                  <p>
+                    Safari does not include native Web MIDI support. To use a USB MIDI keyboard or digital piano right away, open Clave in{' '}
+                    <strong className="text-slate-900 dark:text-slate-100">Chrome, Edge, or Firefox</strong> (Firefox 108+), or install the optional third-party CoreMIDI-backed{' '}
+                    <strong className="text-slate-900 dark:text-slate-100">Web MIDI for Safari</strong> extension (Safari 18.4+).
+                  </p>
+                  <div className="flex flex-wrap items-center gap-3 pt-1">
+                    <a
+                      href="https://triglavmodular.hu/mods/safari-webmidi/"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-[#E4E7EC] dark:border-[#222938] bg-white dark:bg-[#131822] px-3.5 py-2 text-xs font-medium text-blue-700 dark:text-blue-300 hover:bg-slate-50 dark:hover:bg-slate-800/60 transition-colors min-h-[44px]"
+                    >
+                      Web MIDI for Safari extension
+                      <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+                    </a>
+                    <span className="text-xs text-slate-600 dark:text-slate-400">
+                      Touch keys, QWERTY input, and Microphone Analysis also work immediately without an extension.
+                    </span>
+                  </div>
+                </>
+              )}
+
+              {unsupportedPlatform === 'other' && (
+                <>
+                  <h2 className="text-sm sm:text-base font-display font-semibold text-slate-900 dark:text-slate-100">
+                    Web MIDI Not Available in This Browser
+                  </h2>
+                  <p>
+                    For direct USB MIDI keyboard and sustain pedal input, open Clave in{' '}
+                    <strong className="text-slate-900 dark:text-slate-100">Chrome, Edge, or Firefox</strong> (Firefox 108+), or continue practicing immediately offline using touch keys, QWERTY keyboard input, or{' '}
+                    <strong className="text-slate-900 dark:text-slate-100">Microphone Analysis</strong> below.
+                  </p>
+                </>
+              )}
+            </div>
+          </div>
+        </section>
+      )}
 
       {/* Main Status & Live Monitor Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">

@@ -9,7 +9,7 @@
 
 vite v8.3.8 building client environment for production...
 transforming...
-✓ 1993 modules transformed.
+✓ 1994 modules transformed.
 rendering chunks...
 computing gzip size...
 dist/manifest.webmanifest                                             0.60 kB
@@ -39,45 +39,45 @@ dist/assets/plus-jakarta-sans-latin-ext-wght-normal-DmpS2jIq.woff2   21.72 kB
 dist/assets/inter-cyrillic-ext-wght-normal-msQlbvh4.woff2            25.98 kB
 dist/assets/plus-jakarta-sans-latin-wght-normal-eXO_dkmS.woff2       27.34 kB
 dist/assets/outfit-latin-wght-normal-Bc-8i84L.woff2                  32.29 kB
-dist/assets/index-Bm2z5S0q.css                                      108.67 kB │ gzip:  21.57 kB
+dist/assets/index-Co4pRsCx.css                                      109.13 kB │ gzip:  21.61 kB
 dist/assets/web-Dl6Pga7d.js                                           0.37 kB │ gzip:   0.25 kB
 dist/assets/rolldown-runtime-WkwZ5CU-.js                              0.59 kB │ gzip:   0.36 kB
 dist/assets/storage-core-DCuvySfB.js                                  2.37 kB │ gzip:   0.93 kB
 dist/assets/workbox-window.prod.es5-Bd17z0YL.js                       5.65 kB │ gzip:   2.20 kB
-dist/assets/ReviewQueueView-BTSdvWj9.js                               6.15 kB │ gzip:   1.92 kB
+dist/assets/ReviewQueueView-BlehTqY8.js                               6.15 kB │ gzip:   1.92 kB
 dist/assets/web-CMQpDy_d.js                                           8.44 kB │ gzip:   2.81 kB
-dist/assets/SkillMapView-BDx3KqN-.js                                  9.12 kB │ gzip:   2.32 kB
-dist/assets/vendor-icons-DXs3QXBf.js                                 16.49 kB │ gzip:   5.77 kB
+dist/assets/SkillMapView-BHQ2cv_F.js                                  9.12 kB │ gzip:   2.32 kB
+dist/assets/vendor-icons-klgY4n6W.js                                 16.69 kB │ gzip:   5.84 kB
 dist/assets/learning-core-DPDI6lCU.js                                27.57 kB │ gzip:   9.49 kB
 dist/assets/composition-analyzers-BCkuvmdE.js                        34.50 kB │ gzip:  10.49 kB
-dist/assets/MetricsDashboard-BIxP4eYK.js                             70.76 kB │ gzip:  16.40 kB
-dist/assets/MidiSetupPanel-BdJCtii9.js                               72.09 kB │ gzip:  17.57 kB
-dist/assets/LessonsView-D_H2cwsm.js                                  84.73 kB │ gzip:  16.44 kB
-dist/assets/RepertoireLibrary-CeeOMszH.js                           101.01 kB │ gzip:  26.97 kB
+dist/assets/MetricsDashboard-DRo4jQLa.js                             70.76 kB │ gzip:  16.40 kB
+dist/assets/MidiSetupPanel-MGb0-wgp.js                               75.95 kB │ gzip:  18.57 kB
+dist/assets/LessonsView-DBwGqXNT.js                                  84.73 kB │ gzip:  16.44 kB
+dist/assets/RepertoireLibrary-Bg2N7v5E.js                           101.01 kB │ gzip:  26.95 kB
 dist/assets/learning-exercises-DXBJEAv7.js                          104.65 kB │ gzip:  27.38 kB
 dist/assets/music-utils-CLLJgEmV.js                                 113.43 kB │ gzip:  33.12 kB
 dist/assets/i18n-catalogs-B9hX1QDn.js                               154.40 kB │ gzip:  47.12 kB
-dist/assets/index-BbMnOAju.js                                       184.82 kB │ gzip:  42.45 kB
+dist/assets/index-B3_e48te.js                                       184.81 kB │ gzip:  42.46 kB
 dist/assets/vendor-react-CTym4sTV.js                                218.74 kB │ gzip:  68.27 kB
 dist/assets/learning-curriculum-T7DzVeXb.js                         228.47 kB │ gzip:  59.19 kB
-dist/assets/exercise-views-D6cGhbxY.js                              285.85 kB │ gzip:  57.94 kB
+dist/assets/exercise-views-CNxcgYM4.js                              285.84 kB │ gzip:  57.92 kB
 dist/assets/composition-intel-DhVwu96k.js                           331.94 kB │ gzip:  97.87 kB
 dist/assets/data-repertoire-Buz7kCit.js                             470.99 kB │ gzip: 125.45 kB
 
-✓ built in 1.60s
+✓ built in 1.58s
 
 PWA v2.0.0
 mode      generateSW
-precache  91 entries (4919.55 KiB)
+precache  91 entries (4923.95 KiB)
 files generated
   dist/sw.js
   dist/workbox-9c191d2f.js
 TAP version 13
-# [browser-smoke] Chromium 155.0.8059.12 verified http://127.0.0.1:49645 | sheets=1 | icons=3 | cachedSamples=30 | swActive=activated | swControlled=true | nativeSwSkipped=true | nocturneVerified=true | offlineReload=200 | offlineExternalSkipped=0 | onlineErrors=0 | sameOriginOfflineErrors=0
+# [browser-smoke] Chromium 155.0.8059.12 verified http://127.0.0.1:42187 | sheets=1 | icons=3 | cachedSamples=30 | swActive=activated | swControlled=true | nativeSwSkipped=true | nocturneVerified=true | offlineReload=200 | offlineExternalSkipped=0 | onlineErrors=0 | sameOriginOfflineErrors=0
 # Subtest: WP 10.9.14: Real production build browser runtime, learning UI, navigation & mandatory PWA offline verification
 ok 1 - WP 10.9.14: Real production build browser runtime, learning UI, navigation & mandatory PWA offline verification
   ---
-  duration_ms: 31451.206346
+  duration_ms: 33030.175042
   type: 'test'
   ...
 1..1
@@ -88,5 +88,5 @@ ok 1 - WP 10.9.14: Real production build browser runtime, learning UI, navigatio
 # cancelled 0
 # skipped 0
 # todo 0
-# duration_ms 32676.863417
+# duration_ms 34432.198959
 EXIT_CODE=0

@@ -1,6 +1,6 @@
-# Clave Audit Verification Report (SampleManagerPanel Refactor)
+# Clave Audit Verification Report (Safari / iOS MIDI Compatibility Guidance)
 
-**Generated:** `2026-12-22T17:45:56Z`  
+**Generated:** `2026-12-22T20:10:25Z`  
 **Raw logs directory:** `docs/audit-logs/`  
 **Hardware note:** Hardware MIDI / CC64 sustain pedal verification was already completed externally on an earlier snapshot.
 
@@ -8,17 +8,15 @@
 
 ## 1. Summary of Changes Made in This Pass
 
-Pure, zero-behavior-change structural decomposition of `src/components/SampleManagerPanel.tsx` (1,060 LOC → **560 LOC**) into focused sub-components under `src/components/sampleManager/`, mirroring `src/components/lessonSection/`, `src/components/lessonsView/`, `src/components/repertoireLibrary/`, `src/components/practiceWorkspace/`, and `src/components/exerciseRunner/`. `export const SampleManagerPanel: React.FC = () => ...` is preserved unchanged with zero edits needed in callers or tests, and zero runtime circular imports.
+Added a pure, SSR-safe browser detection helper (`src/midi/midiBrowserHint.ts`), rendered a calm Safari / iOS / unsupported-browser MIDI compatibility guidance card in `src/components/MidiSetupPanel.tsx` when `status === 'unsupported'` (preserving all behavior when `status !== 'unsupported'`), and added unit + SSR test coverage in `tests/learning-midi-browser-hint.test.ts`.
 
 | File | Status | LOC (`wc -l`) | Summary of Change |
 | --- | --- | --- | --- |
-| `src/components/SampleManagerPanel.tsx` | Modified | `560` | Retains `formatBytes`, `probeAudioBufferMetadata`, state/effects/handlers (IndexedDB & `.clavepack`), header, active instrument selector, tab switcher, status/error banners, and composes the 2 extracted tab components. |
-| `src/components/sampleManager/SampleLibraryTab.tsx` | Added | `214` | Extracted the `{tab === 'samples' && (...)}` JSX block (license/source/search/category/favorite filters and sample list rows with rename, category, tags, root MIDI, favorite, preview, and delete controls). Receives `formatBytes` via prop to avoid circular imports. |
-| `src/components/sampleManager/InstrumentCreatorTab.tsx` | Added | `404` | Extracted the `{tab === 'instruments' && (...)}` JSX block (instrument list, metadata editor, Play C4 audition, `.clavepack` export, delete instrument, and zone editor with key/velocity/crossfade/gain/pan/transpose/ADSR/loop controls). |
+| `src/midi/midiBrowserHint.ts` | Added | `30` | Pure, SSR-safe `MidiUnsupportedPlatform` type and `detectMidiUnsupportedPlatform()` helper detecting `'ios-webkit'` (iPhone/iPad/iPod + iPadOS `MacIntel` touch mode), `'macos-safari'` (excluding Chrome/Chromium/Edg/OPR/Firefox/CriOS/FxiOS/EdgiOS), and `'other'`. |
+| `src/components/MidiSetupPanel.tsx` | Modified | `612` | Renders the calm compatibility notice (`data-testid="midi-unsupported-hint"`) below the header when `status === 'unsupported'`, with guidance for `ios-webkit`, `macos-safari` (including `rel="noopener noreferrer" target="_blank"` link), and `other`. |
+| `tests/learning-midi-browser-hint.test.ts` | Added | `96` | Unit tests covering SSR/Node default, iPhone/iPad/iPadOS desktop mode detection, macOS Safari detection, non-misclassification of macOS Chrome/Edge/Firefox/Opera, and `renderToStaticMarkup` SSR rendering for `status="unsupported"` and `status="idle"`. |
 
-**Total lines across refactored module group:** `1,178` LOC (original monolith: `1,060` LOC; `+118` LOC from explicit typed props interfaces, module imports/exports, and delegation wrappers).
-
-**Confirmed untouched in this pass:** `package.json`, `package-lock.json`, `vite.config.ts`, `public/_headers` (`font-src 'self'` and inline script SHA-256 hash intact), `android/`, `.github/workflows/ci.yml`, `src/index.css`, `src/audio/`, all existing tests, and `.gitignore`.
+**Confirmed untouched in this pass:** `package.json`, `package-lock.json`, `vite.config.ts`, `public/_headers` (`font-src 'self'` and inline script SHA-256 hash intact), `android/`, `.github/workflows/ci.yml`, `src/index.css`, `src/midi/useWebMidi.ts`, `src/midi/midiEventNormalizer.ts`, all existing passing test assertions, and `.gitignore`.
 
 ---
 
@@ -46,18 +44,19 @@ Pure, zero-behavior-change structural decomposition of `src/components/SampleMan
 ## 3. Unit Tests (`npm run test:unit`)
 
 - **Exit code:** `0` (`docs/audit-logs/06-test-unit.txt`)
-- **Counts:** `557` tests | `129` suites | `557` pass | `0` fail | `0` cancelled | `0` skipped | `0` todo
-- **Duration:** `120087.191191 ms`
+- **Counts:** `563` tests | `130` suites | `563` pass | `0` fail | `0` cancelled | `0` skipped | `0` todo
+- **Duration:** `144171.340426 ms`
 - **Confirmed key suites:**
-  - `Phase 5: Local Sample Manager, Instrument Creator & Safe .clavepack Archives` (`learning-phase5-samples.test.ts`) — `PASS` (`ok 85`)
-  - `Phase 9: Architectural boundaries & shared music core` (`learning-architecture-boundaries.test.ts`) — `PASS` (`ok 142`, 0 runtime circular imports)
+  - `Phase 0.5: Automated architecture boundaries & dependency graph checks` (`learning-architecture-boundaries.test.ts` part 1) — `PASS` (`ok 40`)
+  - `Web MIDI Browser Compatibility Hint & MidiSetupPanel SSR` (`learning-midi-browser-hint.test.ts`) — `PASS` (`ok 59`, `6/6` subtests)
+  - `Phase 9: Architectural boundaries & shared music core` (`learning-architecture-boundaries.test.ts`) — `PASS` (`ok 143`, 0 runtime circular imports)
 
 ---
 
 ## 4. Production Build, Fonts & PWA (`npm run test:build`)
 
-- **Command:** `NODE_ENV=production vite build` (`vite v8.3.8`, `1993 modules transformed`, built in `4.30s`, **0 warnings**)
-- **Workbox precache:** `PWA v2.0.0`, mode `generateSW`, **`91 entries` (`4919.55 KiB`)**
+- **Command:** `NODE_ENV=production vite build` (`vite v8.3.8`, `1994 modules transformed`, built in `3.90s`, **0 warnings**)
+- **Workbox precache:** `PWA v2.0.0`, mode `generateSW`, **`91 entries` (`4923.95 KiB`)**
 - **Generated SW files:** `dist/sw.js`, `dist/workbox-9c191d2f.js`
 - **Verification test:** `Phase 11 PWA manifest, service worker precache & sample bundle verification` — `1/1 pass`
 
@@ -67,7 +66,7 @@ Pure, zero-behavior-change structural decomposition of `src/components/SampleMan
 | --- | --- | --- |
 | `dist/manifest.webmanifest` | `0.60 kB` | — |
 | `dist/index.html` | `3.53 kB` | `1.21 kB` |
-| `dist/assets/index-Bm2z5S0q.css` (includes inlined `plus-jakarta-sans-cyrillic-ext` & `manrope-cyrillic-ext` data URIs) | `108.67 kB` | `21.57 kB` |
+| `dist/assets/index-Co4pRsCx.css` (includes inlined `plus-jakarta-sans-cyrillic-ext` & `manrope-cyrillic-ext` data URIs) | `109.13 kB` | `21.61 kB` |
 | `dist/assets/ibm-plex-mono-cyrillic-400/500/600-normal.woff` | `7.20` / `7.20` / `7.26 kB` | — |
 | `dist/assets/ibm-plex-mono-cyrillic-400/500/600-normal.woff2` | `8.35` / `8.46` / `9.35 kB` | — |
 | `dist/assets/ibm-plex-mono-latin-ext-400/500/600-normal.woff` | `11.76` / `11.76` / `11.83 kB` | — |
@@ -85,23 +84,23 @@ Pure, zero-behavior-change structural decomposition of `src/components/SampleMan
 | `dist/assets/rolldown-runtime-WkwZ5CU-.js` | `0.59 kB` | `0.36 kB` |
 | `dist/assets/storage-core-DCuvySfB.js` | `2.37 kB` | `0.93 kB` |
 | `dist/assets/workbox-window.prod.es5-Bd17z0YL.js` | `5.65 kB` | `2.20 kB` |
-| `dist/assets/ReviewQueueView-BTSdvWj9.js` | `6.15 kB` | `1.92 kB` |
+| `dist/assets/ReviewQueueView-BlehTqY8.js` | `6.15 kB` | `1.92 kB` |
 | `dist/assets/web-CMQpDy_d.js` | `8.44 kB` | `2.81 kB` |
-| `dist/assets/SkillMapView-BDx3KqN-.js` | `9.12 kB` | `2.32 kB` |
-| `dist/assets/vendor-icons-DXs3QXBf.js` | `16.49 kB` | `5.77 kB` |
+| `dist/assets/SkillMapView-BHQ2cv_F.js` | `9.12 kB` | `2.32 kB` |
+| `dist/assets/vendor-icons-klgY4n6W.js` | `16.69 kB` | `5.84 kB` |
 | `dist/assets/learning-core-DPDI6lCU.js` | `27.57 kB` | `9.49 kB` |
 | `dist/assets/composition-analyzers-BCkuvmdE.js` | `34.50 kB` | `10.49 kB` |
-| `dist/assets/MetricsDashboard-BIxP4eYK.js` | `70.76 kB` | `16.40 kB` |
-| `dist/assets/MidiSetupPanel-BdJCtii9.js` | `72.09 kB` | `17.57 kB` |
-| `dist/assets/LessonsView-D_H2cwsm.js` | `84.73 kB` | `16.44 kB` |
-| `dist/assets/RepertoireLibrary-CeeOMszH.js` | `101.01 kB` | `26.97 kB` |
+| `dist/assets/MetricsDashboard-DRo4jQLa.js` | `70.76 kB` | `16.40 kB` |
+| `dist/assets/MidiSetupPanel-MGb0-wgp.js` | `75.95 kB` | `18.57 kB` |
+| `dist/assets/LessonsView-DBwGqXNT.js` | `84.73 kB` | `16.44 kB` |
+| `dist/assets/RepertoireLibrary-Bg2N7v5E.js` | `101.01 kB` | `26.95 kB` |
 | `dist/assets/learning-exercises-DXBJEAv7.js` | `104.65 kB` | `27.38 kB` |
 | `dist/assets/music-utils-CLLJgEmV.js` | `113.43 kB` | `33.12 kB` |
 | `dist/assets/i18n-catalogs-B9hX1QDn.js` | `154.40 kB` | `47.12 kB` |
-| `dist/assets/index-BbMnOAju.js` | `184.82 kB` | `42.45 kB` |
+| `dist/assets/index-B3_e48te.js` | `184.81 kB` | `42.46 kB` |
 | `dist/assets/vendor-react-CTym4sTV.js` | `218.74 kB` | `68.27 kB` |
 | `dist/assets/learning-curriculum-T7DzVeXb.js` | `228.47 kB` | `59.19 kB` |
-| `dist/assets/exercise-views-D6cGhbxY.js` | `285.85 kB` | `57.94 kB` |
+| `dist/assets/exercise-views-CNxcgYM4.js` | `285.84 kB` | `57.92 kB` |
 | `dist/assets/composition-intel-DhVwu96k.js` | `331.94 kB` | `97.87 kB` |
 | `dist/assets/data-repertoire-Buz7kCit.js` | `470.99 kB` | `125.45 kB` |
 
@@ -114,12 +113,14 @@ Every single JS chunk is strictly below `500 kB`.
 - **Exit code:** `0` (`docs/audit-logs/08-test-browser.txt`)
 - **Verbatim summary line:**
   ```text
-  # [browser-smoke] Chromium 155.0.8059.12 verified http://127.0.0.1:49645 | sheets=1 | icons=3 | cachedSamples=30 | swActive=activated | swControlled=true | nativeSwSkipped=true | nocturneVerified=true | offlineReload=200 | offlineExternalSkipped=0 | onlineErrors=0 | sameOriginOfflineErrors=0
+  # [browser-smoke] Chromium 155.0.8059.12 verified http://127.0.0.1:42187 | sheets=1 | icons=3 | cachedSamples=30 | swActive=activated | swControlled=true | nativeSwSkipped=true | nocturneVerified=true | offlineReload=200 | offlineExternalSkipped=0 | onlineErrors=0 | sameOriginOfflineErrors=0
   ```
 
 ---
 
 ## 6. Carried-Forward Context (Unchanged from Previous Passes)
+
+- **`SampleManagerPanel.tsx` refactor:** Decomposed into `src/components/sampleManager/` (`SampleManagerPanel.tsx` `560` LOC, `SampleLibraryTab.tsx` `214`, `InstrumentCreatorTab.tsx` `404`).
 
 - **`PracticeWorkspace.tsx` refactor:** Decomposed into `src/components/practiceWorkspace/` (`PracticeWorkspace.tsx` `727` LOC, `PracticeControlDeck.tsx` `373`, `KeyboardRangeToolbar.tsx` `159`, `PracticeCompletionCard.tsx` `140`). All 6 static source-inspection substrings preserved verbatim inside `PracticeWorkspace.tsx`.
 - **`LessonsView.tsx` refactor:** Decomposed into `src/components/lessonsView/` (`LessonsView.tsx` `648` LOC, `LessonStageHeader.tsx` `95`, `LessonStageOneConcept.tsx` `518`, `LessonStageTwoDrill.tsx` `257`).
