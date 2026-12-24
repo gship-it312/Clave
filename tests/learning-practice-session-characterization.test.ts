@@ -209,11 +209,12 @@ describe('Task 5 Characterization: usePracticeSession contract & behavior baseli
       initialStartOnFirstNote: true,
     });
     assert.equal(snapshot.practiceMode, 'flow');
-    assert.equal(snapshot.flowPhase, 'stopped');
+    assert.equal(snapshot.flowPhase, 'armed');
     assert.equal(snapshot.flowCountInMode, '1-measure');
     assert.equal(snapshot.flowStartOnFirstNote, true);
     assert.equal(snapshot.countInState, null);
-    assert.equal(snapshot.armedTargetStep, null);
+    assert.ok(snapshot.armedTargetStep);
+    assert.equal(snapshot.armedTargetStep.startBeat, 0);
     assert.equal(typeof snapshot.setFlowCountInMode, 'function');
     assert.equal(typeof snapshot.setFlowStartOnFirstNote, 'function');
     assert.equal(typeof snapshot.cancelFlowStart, 'function');
@@ -443,7 +444,7 @@ describe('Task 5 Characterization: usePracticeSession contract & behavior baseli
     );
     assert.equal(
       getInitialSessionFeedback({ lifecycle: 'ready', practiceMode: 'flow', flowStartOnFirstNote: true }),
-      'Press Arm Flow, then play the first correct note to start.'
+      'Play the first highlighted note to begin Tempo Flow.'
     );
   });
 

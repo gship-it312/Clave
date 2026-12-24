@@ -1,6 +1,5 @@
-=== npm run typecheck ===
 
 > clave@0.1.0 typecheck
 > tsc --noEmit
 
-EXIT_CODE=0
+EXIT:0

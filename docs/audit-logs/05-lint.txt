@@ -1,6 +1,5 @@
-=== npm run lint ===
 
 > clave@0.1.0 lint
 > eslint .
 
-EXIT_CODE=0
+EXIT:0

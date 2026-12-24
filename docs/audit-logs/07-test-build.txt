@@ -1,5 +1,3 @@
-=== npm run test:build ===
-
 
 > clave@0.1.0 test:build
 > rm -rf dist && npm run build && node --import tsx --test tests/phase11-verification.test.ts
@@ -14,7 +12,7 @@ transforming...
 rendering chunks...
 computing gzip size...
 dist/manifest.webmanifest                                             0.60 kB
-dist/index.html                                                       3.93 kB │ gzip:   1.31 kB
+dist/index.html                                                       3.93 kB │ gzip:   1.32 kB
 dist/assets/ibm-plex-mono-cyrillic-400-normal-CEL4l2ZJ.woff           7.20 kB
 dist/assets/ibm-plex-mono-cyrillic-500-normal-Ael50iVv.woff           7.20 kB
 dist/assets/ibm-plex-mono-cyrillic-600-normal-fLZuRloM.woff           7.26 kB
@@ -40,36 +38,36 @@ dist/assets/plus-jakarta-sans-latin-ext-wght-normal-DmpS2jIq.woff2   21.72 kB
 dist/assets/inter-cyrillic-ext-wght-normal-msQlbvh4.woff2            25.98 kB
 dist/assets/plus-jakarta-sans-latin-wght-normal-eXO_dkmS.woff2       27.34 kB
 dist/assets/outfit-latin-wght-normal-Bc-8i84L.woff2                  32.29 kB
-dist/assets/index-Co4pRsCx.css                                      109.13 kB │ gzip:  21.61 kB
-dist/assets/web-Dl6Pga7d.js                                           0.37 kB │ gzip:   0.25 kB
+dist/assets/index-CrT_tYR3.css                                      107.78 kB │ gzip:  21.48 kB
+dist/assets/web-KRc6Od1c.js                                           0.37 kB │ gzip:   0.25 kB
 dist/assets/rolldown-runtime-WkwZ5CU-.js                              0.59 kB │ gzip:   0.36 kB
-dist/assets/storage-core-DCuvySfB.js                                  2.37 kB │ gzip:   0.93 kB
+dist/assets/storage-core-CT_2I9jt.js                                  2.37 kB │ gzip:   0.93 kB
 dist/assets/workbox-window.prod.es5-Bd17z0YL.js                       5.65 kB │ gzip:   2.20 kB
-dist/assets/ReviewQueueView-BlehTqY8.js                               6.15 kB │ gzip:   1.92 kB
-dist/assets/web-CMQpDy_d.js                                           8.44 kB │ gzip:   2.81 kB
-dist/assets/SkillMapView-BHQ2cv_F.js                                  9.12 kB │ gzip:   2.32 kB
+dist/assets/ReviewQueueView-BDrrr9Do.js                               6.15 kB │ gzip:   1.92 kB
+dist/assets/web-XShTxCIK.js                                           8.44 kB │ gzip:   2.81 kB
+dist/assets/SkillMapView-Db7Q2FD5.js                                  9.12 kB │ gzip:   2.32 kB
 dist/assets/vendor-icons-klgY4n6W.js                                 16.69 kB │ gzip:   5.84 kB
-dist/assets/learning-core-DPDI6lCU.js                                27.57 kB │ gzip:   9.49 kB
-dist/assets/composition-analyzers-BCkuvmdE.js                        34.50 kB │ gzip:  10.49 kB
-dist/assets/MetricsDashboard-DRo4jQLa.js                             70.76 kB │ gzip:  16.40 kB
-dist/assets/MidiSetupPanel-MGb0-wgp.js                               75.95 kB │ gzip:  18.57 kB
-dist/assets/LessonsView-DBwGqXNT.js                                  84.73 kB │ gzip:  16.44 kB
-dist/assets/RepertoireLibrary-Bg2N7v5E.js                           101.01 kB │ gzip:  26.95 kB
-dist/assets/learning-exercises-DXBJEAv7.js                          104.65 kB │ gzip:  27.38 kB
-dist/assets/music-utils-CLLJgEmV.js                                 113.43 kB │ gzip:  33.12 kB
+dist/assets/learning-core-AJaUq4V7.js                                27.57 kB │ gzip:   9.48 kB
+dist/assets/composition-analyzers-C6yQNb9O.js                        34.50 kB │ gzip:  10.50 kB
+dist/assets/MetricsDashboard-DULscSD3.js                             70.76 kB │ gzip:  16.40 kB
+dist/assets/MidiSetupPanel-BwXv51Bq.js                               75.95 kB │ gzip:  18.57 kB
+dist/assets/LessonsView-B7xdosby.js                                  84.73 kB │ gzip:  16.43 kB
+dist/assets/RepertoireLibrary-CxLn5Ucu.js                           101.01 kB │ gzip:  26.96 kB
+dist/assets/learning-exercises-CbyBl9Qi.js                          104.65 kB │ gzip:  27.38 kB
+dist/assets/music-utils-qQD75KP1.js                                 113.32 kB │ gzip:  33.07 kB
 dist/assets/i18n-catalogs-B9hX1QDn.js                               154.40 kB │ gzip:  47.12 kB
-dist/assets/index-B3_e48te.js                                       184.81 kB │ gzip:  42.46 kB
+dist/assets/index-OuLmQrr0.js                                       184.81 kB │ gzip:  42.46 kB
 dist/assets/vendor-react-CTym4sTV.js                                218.74 kB │ gzip:  68.27 kB
-dist/assets/learning-curriculum-T7DzVeXb.js                         228.47 kB │ gzip:  59.19 kB
-dist/assets/exercise-views-CNxcgYM4.js                              285.84 kB │ gzip:  57.92 kB
-dist/assets/composition-intel-DhVwu96k.js                           331.94 kB │ gzip:  97.87 kB
-dist/assets/data-repertoire-Buz7kCit.js                             470.99 kB │ gzip: 125.45 kB
+dist/assets/learning-curriculum-DOaL7IpV.js                         228.80 kB │ gzip:  59.35 kB
+dist/assets/exercise-views-DcxPbFx-.js                              279.39 kB │ gzip:  56.85 kB
+dist/assets/composition-intel-B8QCDiSA.js                           331.94 kB │ gzip:  97.87 kB
+dist/assets/data-repertoire-BZD2kvjy.js                             471.02 kB │ gzip: 125.45 kB
 
-✓ built in 1.82s
+✓ built in 1.79s
 
 PWA v2.0.0
 mode      generateSW
-precache  91 entries (4924.35 KiB)
+precache  91 entries (4916.97 KiB)
 files generated
   dist/sw.js
   dist/workbox-9c191d2f.js
@@ -77,7 +75,7 @@ TAP version 13
 # Subtest: Phase 11 PWA manifest, service worker precache & sample bundle verification
 ok 1 - Phase 11 PWA manifest, service worker precache & sample bundle verification
   ---
-  duration_ms: 6.051774
+  duration_ms: 5.258017
   type: 'test'
   ...
 1..1
@@ -88,5 +86,5 @@ ok 1 - Phase 11 PWA manifest, service worker precache & sample bundle verificati
 # cancelled 0
 # skipped 0
 # todo 0
-# duration_ms 313.185791
-EXIT_CODE=0
+# duration_ms 324.097179
+EXIT:0

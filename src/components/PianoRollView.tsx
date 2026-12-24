@@ -1,7 +1,37 @@
-import React, { useEffect, useMemo, useRef } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { useActiveMidiNotes } from '../midi/activeNotesStore';
 import { NoteJudgment, Piece, PracticeHandFilter } from '../types/music';
 import { getBeatsPerMeasure, isBlackKey, midiToNoteName } from '../utils/musicTheory';
+
+const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect;
+
+export interface PianoRollDisplayBeatParams {
+  currentBeat: number;
+  previousDisplayBeat: number;
+  syncBeatDirectly: boolean;
+  prefersReducedMotion: boolean;
+}
+
+export function resolvePianoRollDisplayBeat({
+  currentBeat,
+  previousDisplayBeat,
+  syncBeatDirectly,
+  prefersReducedMotion,
+}: PianoRollDisplayBeatParams): { displayBeat: number; needsAnotherFrame: boolean } {
+  const diff = currentBeat - previousDisplayBeat;
+  if (
+    syncBeatDirectly ||
+    prefersReducedMotion ||
+    Math.abs(diff) > 3 ||
+    Math.abs(diff) < 0.002
+  ) {
+    return { displayBeat: currentBeat, needsAnotherFrame: false };
+  }
+  return {
+    displayBeat: previousDisplayBeat + diff * 0.28,
+    needsAnotherFrame: true,
+  };
+}
 
 interface PianoRollViewProps {
   piece: Piece;
@@ -13,6 +43,8 @@ interface PianoRollViewProps {
   activeMidiNotes?: Set<number>;
   showNoteNames: boolean;
   showFingerings: boolean;
+  /** Render exact currentBeat immediately with zero smoothing or extra rAF lag (Flow / Demo playback) */
+  syncBeatDirectly?: boolean;
 }
 
 interface KeyGeometry {
@@ -54,6 +86,7 @@ export const PianoRollView: React.FC<PianoRollViewProps> = React.memo(({
   activeMidiNotes: activeMidiNotesProp,
   showNoteNames,
   showFingerings,
+  syncBeatDirectly = false,
 }) => {
   const liveActiveNotes = useActiveMidiNotes();
   const activeMidiNotes = activeMidiNotesProp ?? liveActiveNotes;
@@ -64,6 +97,7 @@ export const PianoRollView: React.FC<PianoRollViewProps> = React.memo(({
   const targetBeatRef = useRef(currentBeat);
   const displayBeatRef = useRef(currentBeat);
   const scheduleRenderRef = useRef<() => void>(() => {});
+  const renderNowRef = useRef<() => void>(() => {});
   const propsRef = useRef({
     piece,
     startMidi,
@@ -73,30 +107,8 @@ export const PianoRollView: React.FC<PianoRollViewProps> = React.memo(({
     activeMidiNotes,
     showNoteNames,
     showFingerings,
+    syncBeatDirectly,
   });
-
-  useEffect(() => {
-    // Smooth glide for small steps (e.g. Wait Mode advances), snap on restarts/jumps
-    if (Math.abs(currentBeat - displayBeatRef.current) > 3) {
-      displayBeatRef.current = currentBeat;
-    }
-    targetBeatRef.current = currentBeat;
-    scheduleRenderRef.current();
-  }, [currentBeat]);
-
-  useEffect(() => {
-    propsRef.current = {
-      piece,
-      startMidi,
-      endMidi,
-      handFilter,
-      judgments,
-      activeMidiNotes,
-      showNoteNames,
-      showFingerings,
-    };
-    scheduleRenderRef.current();
-  }, [piece, startMidi, endMidi, handFilter, judgments, activeMidiNotes, showNoteNames, showFingerings]);
 
   const { whiteKeys, keyIndices } = useMemo(() => {
     const whites: number[] = [];
@@ -114,11 +126,48 @@ export const PianoRollView: React.FC<PianoRollViewProps> = React.memo(({
 
   const keyIndicesRef = useRef(keyIndices);
   const whiteCountRef = useRef(whiteKeys.length);
-  useEffect(() => {
+
+  // Keep refs updated and paint synchronously in layout phase when syncBeatDirectly is enabled
+  // so falling notes stay in exact frame lockstep with GrandStaffView and flowTimelineRef.
+  useIsomorphicLayoutEffect(() => {
+    propsRef.current = {
+      piece,
+      startMidi,
+      endMidi,
+      handFilter,
+      judgments,
+      activeMidiNotes,
+      showNoteNames,
+      showFingerings,
+      syncBeatDirectly,
+    };
     keyIndicesRef.current = keyIndices;
     whiteCountRef.current = whiteKeys.length;
-    scheduleRenderRef.current();
-  }, [keyIndices, whiteKeys.length]);
+    targetBeatRef.current = currentBeat;
+
+    if (syncBeatDirectly || Math.abs(currentBeat - displayBeatRef.current) > 3) {
+      displayBeatRef.current = currentBeat;
+    }
+
+    if (syncBeatDirectly) {
+      renderNowRef.current();
+    } else {
+      scheduleRenderRef.current();
+    }
+  }, [
+    currentBeat,
+    piece,
+    startMidi,
+    endMidi,
+    handFilter,
+    judgments,
+    activeMidiNotes,
+    showNoteNames,
+    showFingerings,
+    syncBeatDirectly,
+    keyIndices,
+    whiteKeys.length,
+  ]);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -141,15 +190,15 @@ export const PianoRollView: React.FC<PianoRollViewProps> = React.memo(({
         return;
       }
 
-      // Ease displayBeat smoothly toward targetBeat
-      const diff = targetBeatRef.current - displayBeatRef.current;
-      let needsAnotherFrame = false;
-      if (prefersReducedMotion || Math.abs(diff) < 0.002) {
-        displayBeatRef.current = targetBeatRef.current;
-      } else {
-        displayBeatRef.current += diff * 0.28;
-        needsAnotherFrame = true;
-      }
+      // Ease displayBeat only for discrete Wait Mode steps; snap strictly when syncBeatDirectly is active
+      const resolved = resolvePianoRollDisplayBeat({
+        currentBeat: targetBeatRef.current,
+        previousDisplayBeat: displayBeatRef.current,
+        syncBeatDirectly: propsRef.current.syncBeatDirectly,
+        prefersReducedMotion,
+      });
+      displayBeatRef.current = resolved.displayBeat;
+      const needsAnotherFrame = resolved.needsAnotherFrame;
 
       const beat = displayBeatRef.current;
       const {
@@ -410,7 +459,15 @@ export const PianoRollView: React.FC<PianoRollViewProps> = React.memo(({
         rafId = requestAnimationFrame(render);
       }
     };
+    const renderNow = () => {
+      if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+      render();
+    };
     scheduleRenderRef.current = scheduleRender;
+    renderNowRef.current = renderNow;
 
     const resize = () => {
       if (!container || !canvas) return;
@@ -419,7 +476,7 @@ export const PianoRollView: React.FC<PianoRollViewProps> = React.memo(({
       dpr = Math.min(window.devicePixelRatio || 1, 2);
       canvas.width = Math.max(1, Math.floor(width * dpr));
       canvas.height = Math.max(1, Math.floor(height * dpr));
-      scheduleRender();
+      renderNow();
     };
 
     resize();
@@ -436,6 +493,7 @@ export const PianoRollView: React.FC<PianoRollViewProps> = React.memo(({
 
     return () => {
       scheduleRenderRef.current = () => {};
+      renderNowRef.current = () => {};
       if (rafId) cancelAnimationFrame(rafId);
       ro.disconnect();
       themeObserver.disconnect();

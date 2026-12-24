@@ -216,16 +216,14 @@ export function collectDueDemoNotes(params: {
 export function getInitialSessionFeedback(params: {
   lifecycle: SessionLifecycleState;
   practiceMode: PracticeMode;
-  flowStartOnFirstNote: boolean;
+  flowStartOnFirstNote?: boolean;
 }): string {
-  const { lifecycle, practiceMode, flowStartOnFirstNote } = params;
+  const { lifecycle, practiceMode } = params;
   if (lifecycle === 'idle') {
     return 'No notes match the active hand or loop filter.';
   }
   if (practiceMode === 'wait') {
     return 'Wait Mode active — play the highlighted note(s) at your own pace.';
   }
-  return flowStartOnFirstNote
-    ? 'Press Arm Flow, then play the first correct note to start.'
-    : 'Press Start Flow to begin tempo-synced practice.';
+  return 'Play the first highlighted note to begin Tempo Flow.';
 }

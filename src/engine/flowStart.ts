@@ -68,17 +68,9 @@ export function normalizeFlowCountInMode(raw: unknown): FlowCountInMode | undefi
 }
 
 /**
- * Defaults to a 3-second count-in on touch/coarse-pointer viewports so learners have time
- * to move both hands back to the keyboard, and 'off' on desktop mouse setups.
+ * Flow Mode now starts directly on the learner's first correct key press without a 3s timer.
  */
 export function resolveDefaultFlowCountInMode(): FlowCountInMode {
-  if (
-    typeof window !== 'undefined' &&
-    typeof window.matchMedia === 'function' &&
-    window.matchMedia('(pointer: coarse)').matches
-  ) {
-    return '3s';
-  }
   return 'off';
 }
 

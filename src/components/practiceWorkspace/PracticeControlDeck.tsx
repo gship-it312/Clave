@@ -2,12 +2,10 @@ import React from 'react';
 import {
   Headphones,
   Pause,
-  Play,
   Repeat,
   RotateCcw,
   Volume2,
   VolumeX,
-  X,
 } from 'lucide-react';
 import type {
   PracticeHandFilter,
@@ -15,7 +13,6 @@ import type {
   SessionLifecycleState,
   VisualMode,
 } from '../../types/music';
-import type { FlowCountInMode, FlowLifecyclePhase } from '../../engine/flowStart';
 
 export interface PracticeControlDeckProps {
   practiceMode: PracticeMode;
@@ -23,9 +20,7 @@ export interface PracticeControlDeckProps {
   handFilter: PracticeHandFilter;
   onChangeHandFilter: (hand: PracticeHandFilter) => void;
   sessionStatus: SessionLifecycleState;
-  flowPhase: FlowLifecyclePhase;
   isPlayingFlow: boolean;
-  flowPrimaryButtonLabel: string;
   onToggleFlowPlayback: () => void;
   isDemoPlaying: boolean;
   onToggleDemoPlayback: () => void;
@@ -45,10 +40,6 @@ export interface PracticeControlDeckProps {
   onChangeVisualMode: (mode: VisualMode) => void;
   muted: boolean;
   onToggleMute: () => void;
-  flowCountInMode: FlowCountInMode;
-  onChangeFlowCountInMode: (mode: FlowCountInMode) => void;
-  flowStartOnFirstNote: boolean;
-  onToggleFlowStartOnFirstNote: () => void;
 }
 
 export const PracticeControlDeck: React.FC<PracticeControlDeckProps> = ({
@@ -57,9 +48,7 @@ export const PracticeControlDeck: React.FC<PracticeControlDeckProps> = ({
   handFilter,
   onChangeHandFilter,
   sessionStatus,
-  flowPhase,
   isPlayingFlow,
-  flowPrimaryButtonLabel,
   onToggleFlowPlayback,
   isDemoPlaying,
   onToggleDemoPlayback,
@@ -79,38 +68,24 @@ export const PracticeControlDeck: React.FC<PracticeControlDeckProps> = ({
   onChangeVisualMode,
   muted,
   onToggleMute,
-  flowCountInMode,
-  onChangeFlowCountInMode,
-  flowStartOnFirstNote,
-  onToggleFlowStartOnFirstNote,
 }) => {
   return (
     <>
       {/* Practice Control Deck */}
       <div className="rounded-2xl border border-[#E4E7EC] dark:border-[#222938] bg-white dark:bg-[#131822] p-3.5 sm:p-4 flex flex-wrap items-center justify-between gap-3">
-        {/* Left Controls: Play / Mode / Hand */}
+        {/* Left Controls: Pause (while running) / Mode / Hand */}
         <div className="flex flex-wrap items-center gap-2">
-          {practiceMode === 'flow' && (
+          {practiceMode === 'flow' && isPlayingFlow && (
             <button
               type="button"
               disabled={sessionStatus === 'idle'}
               onClick={onToggleFlowPlayback}
-              data-testid="flow-primary-btn"
-              aria-pressed={flowPhase === 'running' || flowPhase === 'counting-in' || flowPhase === 'armed'}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-xs font-medium text-white disabled:opacity-40 transition-colors whitespace-nowrap shrink-0 min-h-[40px] ${
-                flowPhase === 'counting-in' || flowPhase === 'armed'
-                  ? 'bg-amber-600 hover:bg-amber-700'
-                  : 'bg-blue-600 hover:bg-blue-700'
-              }`}
+              data-testid="flow-pause-btn"
+              aria-pressed={true}
+              className="inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-xs font-medium text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-40 transition-colors whitespace-nowrap shrink-0 min-h-[40px]"
             >
-              {isPlayingFlow ? (
-                <Pause className="w-3.5 h-3.5" aria-hidden="true" />
-              ) : flowPhase === 'counting-in' || flowPhase === 'armed' ? (
-                <X className="w-3.5 h-3.5" aria-hidden="true" />
-              ) : (
-                <Play className="w-3.5 h-3.5" aria-hidden="true" />
-              )}
-              {flowPrimaryButtonLabel}
+              <Pause className="w-3.5 h-3.5" aria-hidden="true" />
+              Pause Flow
             </button>
           )}
 
@@ -279,66 +254,6 @@ export const PracticeControlDeck: React.FC<PracticeControlDeckProps> = ({
           </button>
         </div>
       </div>
-
-      {/* Tempo Flow Start Ergonomics Row: Count-in & First-Correct-Note Start */}
-      {practiceMode === 'flow' && (
-        <div
-          data-testid="flow-start-controls"
-          className="rounded-xl border border-[#E4E7EC] dark:border-[#222938] bg-white dark:bg-[#131822] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2.5 text-xs"
-        >
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="font-medium text-slate-700 dark:text-slate-200 whitespace-nowrap">
-              Count-in
-            </span>
-            <div
-              role="group"
-              aria-label="Tempo Flow count-in"
-              className="flex items-center p-0.5 rounded-lg bg-slate-100 dark:bg-[#0B0E14] border border-[#E4E7EC] dark:border-[#222938]"
-            >
-              {(
-                [
-                  { id: 'off', label: 'Off' },
-                  { id: '3s', label: '3s' },
-                  { id: '1-measure', label: '1 Bar' },
-                ] as ReadonlyArray<{ id: FlowCountInMode; label: string }>
-              ).map((opt) => (
-                <button
-                  key={opt.id}
-                  type="button"
-                  aria-pressed={flowCountInMode === opt.id}
-                  onClick={() => onChangeFlowCountInMode(opt.id)}
-                  className={`px-2.5 py-1.5 rounded-md font-medium transition-colors whitespace-nowrap shrink-0 min-h-[34px] ${
-                    flowCountInMode === opt.id
-                      ? 'bg-white dark:bg-[#1E2534] text-slate-900 dark:text-slate-100 shadow-xs'
-                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
-            {flowStartOnFirstNote && (
-              <span className="text-[11px] text-slate-500 dark:text-slate-400">
-                (Timed count-in bypassed while 1st-Note Start is on)
-              </span>
-            )}
-          </div>
-
-          <button
-            type="button"
-            aria-pressed={flowStartOnFirstNote}
-            onClick={onToggleFlowStartOnFirstNote}
-            data-testid="flow-first-note-toggle"
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border font-medium transition-colors whitespace-nowrap min-h-[36px] ${
-              flowStartOnFirstNote
-                ? 'border-blue-600 bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300'
-                : 'border-[#E4E7EC] dark:border-[#222938] text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
-            }`}
-          >
-            Start on 1st Correct Note: {flowStartOnFirstNote ? 'On' : 'Off'}
-          </button>
-        </div>
-      )}
 
       {/* Optional Loop Bar Range Selector */}
       {loopEnabled && (

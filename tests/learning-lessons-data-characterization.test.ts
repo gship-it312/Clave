@@ -3,7 +3,7 @@ import crypto from 'node:crypto';
 import { describe, it } from 'node:test';
 import { LESSON_TRACKS, LESSONS_CURRICULUM, getNormalizedLesson } from '../src/data/lessons.ts';
 
-const EXPECTED_LESSONS_SHA256 = '519f21323c3e450f6d98310d3cf45ee1904d4b9238f2841db5b1d1def2ad40e2';
+const EXPECTED_LESSONS_SHA256 = '4534ddf9c43a705f4f6690c2d20045c825b29e4b7aa156812dcd06ae958d4cd1';
 const EXPECTED_TRACKS_SHA256 = 'f93df0afb1f128e567ade791ee8037b4982cb83f77c2968c8643a3fccbc2c8df';
 
 describe('Task 5 Characterization: lessons.ts data integrity', () => {

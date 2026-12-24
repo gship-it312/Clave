@@ -392,7 +392,7 @@ describe('UX-03 Tempo Flow Start Ergonomics', () => {
     }
   });
 
-  it('renders Tempo Flow count-in and Start-on-1st-Correct-Note controls cleanly in PracticeWorkspace', () => {
+  it('auto-arms Tempo Flow directly in PracticeWorkspace without start buttons or 3s count-in controls', () => {
     const htmlFlow = renderToStaticMarkup(
       React.createElement(PracticeWorkspace, {
         piece: SAMPLE_PIECE,
@@ -407,23 +407,23 @@ describe('UX-03 Tempo Flow Start Ergonomics', () => {
         onOpenLibrary: () => {},
       })
     );
-    assert.match(htmlFlow, /data-testid="flow-primary-btn"/);
-    assert.match(htmlFlow, /Start Flow/);
-    assert.match(htmlFlow, /data-testid="flow-start-controls"/);
-    assert.match(htmlFlow, /Off/);
-    assert.match(htmlFlow, /3s/);
-    assert.match(htmlFlow, /1 Bar/);
-    assert.match(htmlFlow, /Start on 1st Correct Note: Off/);
+    assert.doesNotMatch(htmlFlow, /data-testid="flow-primary-btn"/);
+    assert.doesNotMatch(htmlFlow, /Start Flow|Arm Flow|Resume Flow|Cancel Count-in|Cancel Arm/);
+    assert.doesNotMatch(htmlFlow, /data-testid="flow-start-controls"/);
+    assert.doesNotMatch(htmlFlow, /data-testid="flow-count-in-banner"/);
+    assert.doesNotMatch(htmlFlow, /data-testid="flow-armed-banner"/);
+    assert.doesNotMatch(htmlFlow, /Start on 1st Correct Note/);
+    assert.match(htmlFlow, /Play the first highlighted note to begin Tempo Flow\./);
 
-    const withArmedPref = createEmptyLearningState();
-    withArmedPref.preferences.flowStartOnFirstCorrectNote = true;
-    withArmedPref.preferences.flowCountInMode = '1-measure';
+    const withLegacyPrefs = createEmptyLearningState();
+    withLegacyPrefs.preferences.flowStartOnFirstCorrectNote = true;
+    withLegacyPrefs.preferences.flowCountInMode = '3s';
 
-    const htmlArmedPref = renderToStaticMarkup(
+    const htmlWithLegacyPrefs = renderToStaticMarkup(
       React.createElement(PracticeWorkspace, {
         piece: SAMPLE_PIECE,
         initialMode: 'flow',
-        learningState: withArmedPref,
+        learningState: withLegacyPrefs,
         activeMidiNotes: new Set<number>(),
         sustainActive: false,
         onSustainToggle: () => {},
@@ -434,7 +434,9 @@ describe('UX-03 Tempo Flow Start Ergonomics', () => {
         onOpenLibrary: () => {},
       })
     );
-    assert.match(htmlArmedPref, /Arm Flow/);
-    assert.match(htmlArmedPref, /Start on 1st Correct Note: On/);
+    assert.doesNotMatch(htmlWithLegacyPrefs, /data-testid="flow-primary-btn"/);
+    assert.doesNotMatch(htmlWithLegacyPrefs, /data-testid="flow-start-controls"/);
+    assert.doesNotMatch(htmlWithLegacyPrefs, /Start Flow|Arm Flow/);
+    assert.match(htmlWithLegacyPrefs, /Play the first highlighted note to begin Tempo Flow\./);
   });
 });

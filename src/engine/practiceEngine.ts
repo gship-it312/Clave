@@ -410,6 +410,31 @@ export function collectMissedFlowNotes(params: {
   return { missedNotes, missAttempts };
 }
 
+/**
+ * Computes the beat at which a Flow Mode session may finish without cutting off
+ * the final in-scope note's valid late hit window at fast tempos.
+ */
+export function getFlowCompletionBeat(params: {
+  lastNoteStartBeat: number | null;
+  maxBeat: number;
+  tempoBpm: number;
+  windowMs?: number;
+}): number {
+  const {
+    lastNoteStartBeat,
+    maxBeat,
+    tempoBpm,
+    windowMs = DEFAULT_FLOW_HIT_WINDOW_MS,
+  } = params;
+  const baseline = maxBeat + 0.5;
+  if (lastNoteStartBeat === null || !Number.isFinite(lastNoteStartBeat)) {
+    return baseline;
+  }
+  const msPerBeat = 60000 / Math.max(1, tempoBpm);
+  const lastWindowEndBeat = lastNoteStartBeat + windowMs / msPerBeat + 0.05;
+  return Math.max(baseline, lastWindowEndBeat);
+}
+
 export function buildPracticeSteps(
   piece: Piece,
   handFilter: PracticeHandFilter,
@@ -454,6 +479,7 @@ export function summarizeSession(params: {
   maxStreak: number;
   durationSec: number;
   weakNotes: Record<number, number>;
+  loopRange?: [number, number] | null;
   sustainTransitions?: PracticeSustainTransition[];
 }): PracticeSessionRecord {
   const {
@@ -465,6 +491,7 @@ export function summarizeSession(params: {
     maxStreak,
     durationSec,
     weakNotes,
+    loopRange = null,
     sustainTransitions,
   } = params;
 
@@ -508,8 +535,17 @@ export function summarizeSession(params: {
     (n) => n.handAssignmentSource === 'pitch-fallback' || n.handAssignmentConfidence === 'low'
   );
 
+  const beatsPerMeasure = getBeatsPerMeasure(piece.timeSignature);
+  const minBeat = loopRange ? (loopRange[0] - 1) * beatsPerMeasure : 0;
+  const maxBeat = loopRange ? loopRange[1] * beatsPerMeasure : piece.totalBeats;
+  const filteredExpected =
+    handFilter !== 'both' || loopRange !== null
+      ? piece.notes.filter((n) => isNoteInPracticeScope(n, handFilter, minBeat, maxBeat))
+      : piece.notes;
+  const expectedNotes = filteredExpected.length > 0 ? filteredExpected : piece.notes;
+
   const performanceReport = assessMusicalPerformance({
-    expectedNotes: piece.notes,
+    expectedNotes,
     attempts,
     tempoBpm,
     timeSignature: piece.timeSignature,
@@ -520,8 +556,8 @@ export function summarizeSession(params: {
     handAssignmentReliable:
       handFilter === 'both' &&
       !hasProvisionalHands &&
-      piece.notes.some((n) => n.hand === 'right') &&
-      piece.notes.some((n) => n.hand === 'left'),
+      expectedNotes.some((n) => n.hand === 'right') &&
+      expectedNotes.some((n) => n.hand === 'left'),
   });
 
   return {

@@ -195,7 +195,13 @@ export function usePracticeSession({
   const [currentBeat, setCurrentBeat] = useState<number>(0);
   const [judgments, setJudgments] = useState<Record<string, NoteJudgment>>({});
   const [wrongMidiNotes, setWrongMidiNotes] = useState<Set<number>>(new Set());
-  const [feedbackText, setFeedbackText] = useState<string>('Play the highlighted notes to begin.');
+  const [feedbackText, setFeedbackText] = useState<string>(() =>
+    getInitialSessionFeedback({
+      lifecycle: steps.length === 0 ? 'idle' : 'ready',
+      practiceMode,
+      flowStartOnFirstNote: true,
+    })
+  );
   const [feedbackTone, setFeedbackTone] = useState<'neutral' | 'success' | 'warn' | 'error'>('neutral');
   const [streak, setStreak] = useState<number>(0);
   const [liveAccuracy, setLiveAccuracy] = useState<number>(100);
@@ -389,7 +395,7 @@ export function usePracticeSession({
     setSessionStatus(nextLifecycle);
 
     const firstBeat = currentSteps[0]?.startBeat ?? 0;
-    resetPlayback(firstBeat);
+    resetPlayback(firstBeat, practiceMode === 'flow' && nextLifecycle !== 'idle');
     setCurrentStepIdx(0);
     currentStepIdxRef.current = 0;
     setCurrentBeat(firstBeat);
@@ -441,6 +447,7 @@ export function usePracticeSession({
       maxStreak: maxStreakRef.current,
       durationSec,
       weakNotes: { ...weakNotesRef.current },
+      loopRange: activeLoopRange,
       sustainTransitions: capturedSustain,
     });
     const completedAttempts = [...attemptsRef.current];
@@ -450,7 +457,7 @@ export function usePracticeSession({
     onReleaseSessionPedalRef.current?.('session-end');
     onSessionComplete(summary);
     onDetailedSessionComplete?.(summary, completedAttempts);
-  }, [piece, practiceMode, handFilter, tempoBpm, onSessionComplete, onDetailedSessionComplete, completePlayback]);
+  }, [piece, practiceMode, handFilter, tempoBpm, activeLoopRange, onSessionComplete, onDetailedSessionComplete, completePlayback]);
 
   resetSessionRef.current = resetSession;
   finishSessionRef.current = finishSession;
@@ -467,10 +474,14 @@ export function usePracticeSession({
       if (!canAcceptAttempt(sessionStatusRef.current) || completedSummary) return;
 
       const now = Date.now();
-      if (isDuplicateNoteOnEvent(lastNoteOnByMidiRef.current, midi, now)) {
+      const inputNowMs =
+        typeof performance !== 'undefined'
+          ? resolveInputTimeMs(eventTimeMs, performance.now())
+          : now;
+      if (isDuplicateNoteOnEvent(lastNoteOnByMidiRef.current, midi, inputNowMs)) {
         return;
       }
-      lastNoteOnByMidiRef.current.set(midi, now);
+      lastNoteOnByMidiRef.current.set(midi, inputNowMs);
 
       if (practiceMode === 'wait' && sessionStatusRef.current === 'ready') {
         const nextState = transitionSessionState(sessionStatusRef.current, 'START');
@@ -653,6 +664,10 @@ export function usePracticeSession({
           currentBeat: currentBeatRef.current,
           recordedNoteIds: recordedNoteIdsRef.current,
         });
+        if (!targetStep && recordedNoteIdsRef.current.size > 0) {
+          finishSession();
+          return;
+        }
         const armedEval = evaluateArmedFirstNote({
           targetStep,
           playedMidi: midi,
@@ -694,7 +709,7 @@ export function usePracticeSession({
           sessionStartTimeRef.current = now;
         }
 
-        const inputTimeMs = resolveInputTimeMs(eventTimeMs, performance.now());
+        const inputTimeMs = inputNowMs;
         const triggerBeat = armedEval.triggerBeat;
         flowTimelineRef.current = createTimeline(triggerBeat, tempoBpmRef.current, true, inputTimeMs);
         currentBeatRef.current = triggerBeat;
@@ -759,7 +774,7 @@ export function usePracticeSession({
         sessionStartTimeRef.current = now;
       }
 
-      const inputTimeMs = resolveInputTimeMs(eventTimeMs, performance.now());
+      const inputTimeMs = inputNowMs;
       const exactBeat = flowTimelineRef.current.running
         ? getBeatAt(flowTimelineRef.current, inputTimeMs)
         : currentBeatRef.current;

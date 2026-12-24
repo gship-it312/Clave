@@ -286,7 +286,7 @@ export const LEGACY_LESSONS_PART_1: Lesson[] = [
       {
         heading: 'Anticipate, Don’t Chase',
         body: 'In Tempo Flow mode, watch the incoming note approach the playhead rather than reacting after it passes. Aim for under ±50 ms timing offset.',
-        cue: 'Click "Start Flow" below to practice with live millisecond feedback.',
+        cue: 'Play the first highlighted note in Tempo Flow mode to practice with live millisecond feedback.',
         demoNotes: [67, 64, 60],
       },
     ],

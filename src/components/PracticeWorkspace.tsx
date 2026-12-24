@@ -1,5 +1,4 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Play, X } from 'lucide-react';
 import {
   NoteAttempt,
   Piece,
@@ -207,14 +206,6 @@ export const PracticeWorkspace: React.FC<PracticeWorkspaceProps> = ({
     activateMeasureLoop,
     steps,
     sessionStatus,
-    flowPhase,
-    flowCountInMode,
-    setFlowCountInMode,
-    flowStartOnFirstNote,
-    setFlowStartOnFirstNote,
-    countInState,
-    armedTargetStep,
-    cancelFlowStart,
     isPlayingFlow,
     toggleFlowPlayback,
     isDemoPlaying,
@@ -263,50 +254,16 @@ export const PracticeWorkspace: React.FC<PracticeWorkspaceProps> = ({
     }
   }, [completedSummary]);
 
-  const flowCanToggle = practiceMode === 'flow' && sessionStatus !== 'idle';
-  const flowPrimaryButtonLabel =
-    flowPhase === 'running'
-      ? 'Pause Flow'
-      : flowPhase === 'counting-in'
-        ? countInState
-          ? `Cancel (${countInState.currentLabel})`
-          : 'Cancel Count-in'
-        : flowPhase === 'armed'
-          ? 'Cancel Arm'
-          : flowPhase === 'paused'
-            ? 'Resume Flow'
-            : flowStartOnFirstNote
-              ? 'Arm Flow'
-              : 'Start Flow';
-  const flowDockLabel =
-    flowPhase === 'running'
-      ? 'Pause'
-      : flowPhase === 'counting-in'
-        ? countInState
-          ? `Cancel (${countInState.currentLabel})`
-          : 'Cancel'
-        : flowPhase === 'armed'
-          ? 'Armed'
-          : flowPhase === 'paused'
-            ? 'Resume'
-            : flowStartOnFirstNote
-              ? 'Arm'
-              : 'Start';
-
   const transportState = useMemo<PracticeTransportState>(
     () => ({
       hasPlayPause: true,
-      isPlaying: flowCanToggle
-        ? flowPhase === 'running' || flowPhase === 'counting-in' || flowPhase === 'armed'
-        : isDemoPlaying,
-      playPauseLabel: flowCanToggle ? flowDockLabel : isDemoPlaying ? 'Stop' : 'Listen',
-      togglePlayPause: flowCanToggle ? toggleFlowPlayback : toggleDemoPlayback,
+      isPlaying: isPlayingFlow || isDemoPlaying,
+      playPauseLabel: isPlayingFlow ? 'Pause' : isDemoPlaying ? 'Stop' : 'Listen',
+      togglePlayPause: isPlayingFlow ? toggleFlowPlayback : toggleDemoPlayback,
       repeat: resetSession,
     }),
     [
-      flowCanToggle,
-      flowPhase,
-      flowDockLabel,
+      isPlayingFlow,
       isDemoPlaying,
       toggleFlowPlayback,
       toggleDemoPlayback,
@@ -478,9 +435,7 @@ export const PracticeWorkspace: React.FC<PracticeWorkspaceProps> = ({
         handFilter={handFilter}
         onChangeHandFilter={setHandFilter}
         sessionStatus={sessionStatus}
-        flowPhase={flowPhase}
         isPlayingFlow={isPlayingFlow}
-        flowPrimaryButtonLabel={flowPrimaryButtonLabel}
         onToggleFlowPlayback={toggleFlowPlayback}
         isDemoPlaying={isDemoPlaying}
         onToggleDemoPlayback={toggleDemoPlayback}
@@ -500,10 +455,6 @@ export const PracticeWorkspace: React.FC<PracticeWorkspaceProps> = ({
         onChangeVisualMode={setVisualMode}
         muted={muted}
         onToggleMute={toggleMute}
-        flowCountInMode={flowCountInMode}
-        onChangeFlowCountInMode={setFlowCountInMode}
-        flowStartOnFirstNote={flowStartOnFirstNote}
-        onToggleFlowStartOnFirstNote={() => setFlowStartOnFirstNote(!flowStartOnFirstNote)}
       />
 
       {/* Real-Time Feedback Banner (Color + Explicit Text Label) */}
@@ -566,88 +517,6 @@ export const PracticeWorkspace: React.FC<PracticeWorkspaceProps> = ({
         onToggleQwerty={() => setShowQwerty((v) => !v)}
       />
 
-      {/* Prominent Count-In or Armed Status Overlay directly above notation stage & keyboard */}
-      {practiceMode === 'flow' && flowPhase === 'counting-in' && countInState && (
-        <div
-          role="status"
-          aria-live="assertive"
-          data-testid="flow-count-in-banner"
-          className="rounded-2xl border-2 border-blue-500/80 dark:border-blue-500/70 bg-blue-50/90 dark:bg-blue-950/40 px-4 py-3.5 sm:px-5 flex flex-wrap items-center justify-between gap-4"
-        >
-          <div className="flex items-center gap-4 min-w-0">
-            <div className="w-14 h-14 rounded-xl bg-blue-600 text-white flex items-center justify-center font-display font-bold text-3xl tabular-nums shrink-0 shadow-xs">
-              {countInState.currentLabel}
-            </div>
-            <div className="min-w-0">
-              <div className="text-sm sm:text-base font-display font-semibold text-slate-900 dark:text-slate-100">
-                Count-in · Place your hands on the keys
-              </div>
-              <div className="mt-0.5 text-xs text-slate-700 dark:text-slate-300 tabular-nums">
-                {countInState.mode === '3s' ? '3-second countdown' : `${piece.timeSignature[0]}/${piece.timeSignature[1]} measure count-in`}
-                {' · Beat '}
-                {countInState.beatNumber}/{countInState.totalBeats}
-                {metronomeOn ? ' · Click active' : ' · Visual only (click off)'}
-              </div>
-              <div className="mt-2 h-1.5 w-44 sm:w-56 rounded-full bg-blue-200 dark:bg-blue-900 overflow-hidden">
-                <div
-                  className="h-full bg-blue-600 dark:bg-blue-400"
-                  style={{ width: `${Math.round(countInState.progress * 100)}%` }}
-                />
-              </div>
-            </div>
-          </div>
-
-          <button
-            type="button"
-            onClick={cancelFlowStart}
-            data-testid="flow-cancel-count-in"
-            className="inline-flex items-center gap-1.5 rounded-lg border border-blue-300 dark:border-blue-700 bg-white dark:bg-[#131822] px-3.5 py-2 text-xs font-medium text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap min-h-[40px]"
-          >
-            <X className="w-3.5 h-3.5" aria-hidden="true" />
-            Cancel
-          </button>
-        </div>
-      )}
-
-      {practiceMode === 'flow' && flowPhase === 'armed' && (
-        <div
-          role="status"
-          aria-live="polite"
-          data-testid="flow-armed-banner"
-          className="rounded-2xl border-2 border-amber-500/80 dark:border-amber-500/70 bg-amber-50/90 dark:bg-amber-950/35 px-4 py-3.5 sm:px-5 flex flex-wrap items-center justify-between gap-4"
-        >
-          <div className="flex items-start gap-3 min-w-0">
-            <div className="w-10 h-10 rounded-xl bg-amber-600 text-white flex items-center justify-center shrink-0 mt-0.5">
-              <Play className="w-5 h-5" aria-hidden="true" />
-            </div>
-            <div className="min-w-0">
-              <div className="text-sm sm:text-base font-display font-semibold text-slate-900 dark:text-slate-100">
-                Ready — play the first correct note
-              </div>
-              <div className="mt-0.5 text-xs text-slate-700 dark:text-slate-200">
-                {effectiveKeyHighlights && armedTargetStep
-                  ? `Play ${armedTargetStep.notes
-                      .map((n) =>
-                        midiToNoteName(n.midi, n.preferFlats ?? piece.sharpsOrFlats < 0)
-                      )
-                      .join(' + ')} (Bar ${armedTargetStep.measure}) to start Tempo Flow.`
-                  : `Timeline is paused in Bar ${armedTargetStep?.measure ?? 1} until your first correct note (MIDI, QWERTY, or Touch).`}
-              </div>
-            </div>
-          </div>
-
-          <button
-            type="button"
-            onClick={cancelFlowStart}
-            data-testid="flow-cancel-armed"
-            className="inline-flex items-center gap-1.5 rounded-lg border border-amber-300 dark:border-amber-700 bg-white dark:bg-[#131822] px-3.5 py-2 text-xs font-medium text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap min-h-[40px]"
-          >
-            <X className="w-3.5 h-3.5" aria-hidden="true" />
-            Cancel Arm
-          </button>
-        </div>
-      )}
-
       {/* Primary Visual Stage: Sheet Music, Beat Sheet, Falling Notes Waterfall, or Split */}
       {(visualMode === 'staff' || visualMode === 'split') && (
         <GrandStaffView
@@ -685,6 +554,7 @@ export const PracticeWorkspace: React.FC<PracticeWorkspaceProps> = ({
             activeMidiNotes={activeMidiNotes}
             showNoteNames={showNoteNames}
             showFingerings={showFingerings}
+            syncBeatDirectly={practiceMode === 'flow' || isDemoPlaying}
           />
         )}
 

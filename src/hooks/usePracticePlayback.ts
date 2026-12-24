@@ -12,6 +12,7 @@ import {
   canAcceptAttempt,
   collectMissedFlowNotes,
   computeAccuracyPct,
+  getFlowCompletionBeat,
   transitionSessionState,
 } from '../engine/practiceEngine';
 import {
@@ -40,7 +41,6 @@ import {
   PracticeFeedbackUpdate,
   dispatchAccompanimentPlayback,
   hasFlowSessionProgress,
-  resolveFlowToggleFeedback,
 } from '../engine/practiceSessionEvaluation';
 import { pianoSynth } from '../audio/pianoSynth';
 
@@ -136,12 +136,16 @@ export function usePracticePlayback({
     setFlowStartOnFirstNoteState(Boolean(initialStartOnFirstNote));
   }, [initialStartOnFirstNote]);
 
-  const [flowPhase, setFlowPhase] = useState<FlowLifecyclePhase>('stopped');
+  const [flowPhase, setFlowPhase] = useState<FlowLifecyclePhase>(() =>
+    practiceMode === 'flow' && steps.length > 0 ? 'armed' : 'stopped'
+  );
   const [countInState, setCountInState] = useState<FlowCountInDisplayState | null>(null);
   const isPlayingFlow = flowPhase === 'running';
   const [isDemoPlaying, setIsDemoPlaying] = useState<boolean>(false);
 
-  const flowPhaseRef = useRef<FlowLifecyclePhase>('stopped');
+  const flowPhaseRef = useRef<FlowLifecyclePhase>(
+    practiceMode === 'flow' && steps.length > 0 ? 'armed' : 'stopped'
+  );
   const flowCountInModeRef = useRef<FlowCountInMode>(flowCountInMode);
   flowCountInModeRef.current = flowCountInMode;
   const flowStartOnFirstNoteRef = useRef<boolean>(flowStartOnFirstNote);
@@ -151,6 +155,8 @@ export function usePracticePlayback({
   const autoPlayedNotesRef = useRef<Set<string>>(new Set());
   const flowTimelineRef = useRef<MusicalTimeline>(createTimeline(0, tempoBpm, false, 0));
   const demoTimelineRef = useRef<MusicalTimeline>(createTimeline(0, tempoBpm, false, 0));
+  const isDemoPlayingRef = useRef<boolean>(false);
+  const savedFlowBeatRef = useRef<number | null>(null);
 
   const updateFlowPhase = useCallback((nextPhase: FlowLifecyclePhase) => {
     flowPhaseRef.current = nextPhase;
@@ -158,13 +164,15 @@ export function usePracticePlayback({
   }, []);
 
   const resetPlayback = useCallback(
-    (firstBeat: number) => {
+    (firstBeat: number, autoArmFlow = false) => {
       countInTokenRef.current += 1;
       setCountInState(null);
-      updateFlowPhase('stopped');
+      updateFlowPhase(autoArmFlow ? 'armed' : 'stopped');
+      isDemoPlayingRef.current = false;
       setIsDemoPlaying(false);
       lastMetronomeTickRef.current = -1;
       autoPlayedNotesRef.current = new Set();
+      savedFlowBeatRef.current = null;
       const nowPerf = typeof performance !== 'undefined' ? performance.now() : 0;
       flowTimelineRef.current = createTimeline(firstBeat, tempoBpmRef.current, false, nowPerf);
       demoTimelineRef.current = createTimeline(firstBeat, tempoBpmRef.current, false, nowPerf);
@@ -190,54 +198,44 @@ export function usePracticePlayback({
     demoTimelineRef.current = setTimelineTempo(demoTimelineRef.current, tempoBpm, nowMs);
   }, [tempoBpm]);
 
-  // Pause active playback or cancel count-in/arm cleanly if tab becomes hidden
+  // Pause active playback cleanly back to 'armed' if tab becomes hidden
   useEffect(() => {
     const onVisibilityChange = () => {
       if (!document.hidden) return;
       const nowMs = performance.now();
-      const hasPausedProgress = hasFlowSessionProgress({
-        timeSignature: piece.timeSignature,
-        totalBeats: piece.totalBeats,
-        activeLoopRange,
-        attemptsCount: attemptsRef.current.length,
-        beat: currentBeatRef.current,
-      });
-      if (flowPhaseRef.current === 'counting-in' || flowPhaseRef.current === 'armed') {
-        countInTokenRef.current += 1;
-        setCountInState(null);
-        const nextPhase = transitionFlowPhase(flowPhaseRef.current, 'PAUSE_VISIBILITY', {
-          countInMode: flowCountInModeRef.current,
-          startOnFirstCorrectNote: flowStartOnFirstNoteRef.current,
-          hasPausedProgress,
-        });
-        updateFlowPhase(nextPhase);
-        applyFeedback({
-          text: 'Flow start paused while tab was hidden · Press Start Flow when ready.',
-          tone: 'warn',
-        });
-      } else if (flowTimelineRef.current.running || flowPhaseRef.current === 'running') {
+      if (flowTimelineRef.current.running || flowPhaseRef.current === 'running') {
         flowTimelineRef.current = pauseTimeline(flowTimelineRef.current, nowMs);
         currentBeatRef.current = flowTimelineRef.current.anchorBeat;
         setCurrentBeat(flowTimelineRef.current.anchorBeat);
-        updateFlowPhase('paused');
+        updateFlowPhase(
+          practiceMode === 'flow' && canAcceptAttempt(sessionStatusRef.current) ? 'armed' : 'stopped'
+        );
         pianoSynth.stopAll();
         applyFeedback({
-          text: 'Flow Mode paused while tab was hidden · Press Resume Flow to continue.',
+          text: 'Tempo Flow paused while tab was hidden · Play the next highlighted note to continue.',
           tone: 'warn',
         });
       }
       if (demoTimelineRef.current.running) {
         demoTimelineRef.current = pauseTimeline(demoTimelineRef.current, nowMs);
+        isDemoPlayingRef.current = false;
+        const restoreBeat = savedFlowBeatRef.current;
+        savedFlowBeatRef.current = null;
+        if (restoreBeat !== null) {
+          currentBeatRef.current = restoreBeat;
+          setCurrentBeat(restoreBeat);
+        }
         setIsDemoPlaying(false);
+        if (practiceMode === 'flow' && canAcceptAttempt(sessionStatusRef.current)) {
+          updateFlowPhase('armed');
+        }
       }
     };
     document.addEventListener('visibilitychange', onVisibilityChange);
     return () => document.removeEventListener('visibilitychange', onVisibilityChange);
   }, [
-    piece.timeSignature,
-    piece.totalBeats,
-    activeLoopRange,
-    attemptsRef,
+    practiceMode,
+    sessionStatusRef,
     currentBeatRef,
     setCurrentBeat,
     updateFlowPhase,
@@ -449,7 +447,13 @@ export function usePracticePlayback({
         setLiveAccuracy(computeAccuracyPct(attemptsRef.current, 100));
       }
 
-      if (nextBeat >= maxBeat + 0.5) {
+      const lastNoteStartBeat = steps.length > 0 ? steps[steps.length - 1].startBeat : null;
+      const completionBeat = getFlowCompletionBeat({
+        lastNoteStartBeat,
+        maxBeat,
+        tempoBpm: activeTempo,
+      });
+      if (nextBeat >= completionBeat) {
         flowTimelineRef.current = pauseTimeline(flowTimelineRef.current, now);
         finishSessionRef.current();
         return;
@@ -474,6 +478,7 @@ export function usePracticePlayback({
     piece,
     handFilter,
     activeLoopRange,
+    steps,
     sessionVersionRef,
     sessionStatusRef,
     setSessionStatus,
@@ -539,9 +544,15 @@ export function usePracticePlayback({
 
       if (nextBeat >= maxBeat + 0.5) {
         demoTimelineRef.current = pauseTimeline(demoTimelineRef.current, now);
+        isDemoPlayingRef.current = false;
         setIsDemoPlaying(false);
-        setCurrentBeat(minBeat);
-        currentBeatRef.current = minBeat;
+        const restoreBeat = savedFlowBeatRef.current ?? minBeat;
+        savedFlowBeatRef.current = null;
+        setCurrentBeat(restoreBeat);
+        currentBeatRef.current = restoreBeat;
+        if (practiceMode === 'flow' && canAcceptAttempt(sessionStatusRef.current)) {
+          updateFlowPhase('armed');
+        }
         return;
       }
       rafId = requestAnimationFrame(tick);
@@ -556,13 +567,16 @@ export function usePracticePlayback({
     };
   }, [
     isDemoPlaying,
+    practiceMode,
     piece,
     handFilter,
     activeLoopRange,
     sessionVersionRef,
+    sessionStatusRef,
     tempoBpmRef,
     currentBeatRef,
     setCurrentBeat,
+    updateFlowPhase,
   ]);
 
   const handleJumpToBeat = useCallback(
@@ -570,7 +584,9 @@ export function usePracticePlayback({
       if (!canAcceptAttempt(sessionStatusRef.current)) return;
       countInTokenRef.current += 1;
       setCountInState(null);
+      isDemoPlayingRef.current = false;
       setIsDemoPlaying(false);
+      savedFlowBeatRef.current = null;
       pianoSynth.stopAll();
       const nowMs = typeof performance !== 'undefined' ? performance.now() : 0;
       flowTimelineRef.current = pauseTimeline(
@@ -580,19 +596,7 @@ export function usePracticePlayback({
       lastMetronomeTickRef.current = getMetronomeTick(beat, piece.timeSignature).tickIndex - 1;
       currentBeatRef.current = beat;
       setCurrentBeat(beat);
-      updateFlowPhase(
-        transitionFlowPhase(flowPhaseRef.current, 'SEEK', {
-          countInMode: flowCountInModeRef.current,
-          startOnFirstCorrectNote: flowStartOnFirstNoteRef.current,
-          hasPausedProgress: hasFlowSessionProgress({
-            timeSignature: piece.timeSignature,
-            totalBeats: piece.totalBeats,
-            activeLoopRange,
-            attemptsCount: attemptsRef.current.length,
-            beat,
-          }),
-        })
-      );
+      updateFlowPhase(practiceMode === 'flow' ? 'armed' : 'stopped');
       satisfiedNoteIdsRef.current = new Set();
       chordPressTimeRef.current.clear();
       const idx = steps.findIndex((s) => Math.abs(s.startBeat - beat) < 0.05);
@@ -602,14 +606,12 @@ export function usePracticePlayback({
       }
     },
     [
+      practiceMode,
       steps,
       piece.timeSignature,
-      piece.totalBeats,
-      activeLoopRange,
       sessionStatusRef,
       currentBeatRef,
       setCurrentBeat,
-      attemptsRef,
       satisfiedNoteIdsRef,
       chordPressTimeRef,
       currentStepIdxRef,
@@ -687,36 +689,17 @@ export function usePracticePlayback({
   );
 
   const cancelFlowStart = useCallback(() => {
-    if (flowPhaseRef.current !== 'counting-in' && flowPhaseRef.current !== 'armed') return;
+    if (flowPhaseRef.current !== 'counting-in') return;
     countInTokenRef.current += 1;
     setCountInState(null);
-    const nextPhase = transitionFlowPhase(flowPhaseRef.current, 'CANCEL', {
-      countInMode: flowCountInModeRef.current,
-      startOnFirstCorrectNote: flowStartOnFirstNoteRef.current,
-      hasPausedProgress: hasFlowSessionProgress({
-        timeSignature: piece.timeSignature,
-        totalBeats: piece.totalBeats,
-        activeLoopRange,
-        attemptsCount: attemptsRef.current.length,
-        beat: currentBeatRef.current,
-      }),
-    });
-    updateFlowPhase(nextPhase);
+    updateFlowPhase(
+      practiceMode === 'flow' && canAcceptAttempt(sessionStatusRef.current) ? 'armed' : 'stopped'
+    );
     applyFeedback({
-      text: flowStartOnFirstNoteRef.current
-        ? 'Flow arm cancelled · Press Arm Flow when ready.'
-        : 'Count-in cancelled.',
+      text: 'Play the first highlighted note to begin Tempo Flow.',
       tone: 'neutral',
     });
-  }, [
-    piece.timeSignature,
-    piece.totalBeats,
-    activeLoopRange,
-    attemptsRef,
-    currentBeatRef,
-    updateFlowPhase,
-    applyFeedback,
-  ]);
+  }, [practiceMode, sessionStatusRef, updateFlowPhase, applyFeedback]);
 
   const toggleFlowPlayback = useCallback(() => {
     pianoSynth.unlock();
@@ -726,68 +709,71 @@ export function usePracticePlayback({
     const wasCompleted = sessionStatusRef.current === 'completed' || completedSummaryExists;
     if (wasCompleted) {
       resetSessionRef.current();
+      return;
     }
 
-    const currentPhase = wasCompleted ? 'stopped' : flowPhaseRef.current;
-    const hasPausedProgress = hasFlowSessionProgress({
-      timeSignature: piece.timeSignature,
-      totalBeats: piece.totalBeats,
-      activeLoopRange,
-      attemptsCount: attemptsRef.current.length,
-      beat: currentBeatRef.current,
-      reset: wasCompleted,
-    });
-
-    const nextPhase = transitionFlowPhase(currentPhase, 'PRESS_PRIMARY', {
-      countInMode: flowCountInModeRef.current,
-      startOnFirstCorrectNote: flowStartOnFirstNoteRef.current,
-      hasPausedProgress,
-    });
-
-    if (currentPhase === 'counting-in' && nextPhase !== 'counting-in') {
-      countInTokenRef.current += 1;
-      setCountInState(null);
+    if (flowPhaseRef.current === 'running') {
+      const nowMs = typeof performance !== 'undefined' ? performance.now() : 0;
+      if (flowTimelineRef.current.running) {
+        flowTimelineRef.current = pauseTimeline(flowTimelineRef.current, nowMs);
+        currentBeatRef.current = flowTimelineRef.current.anchorBeat;
+        setCurrentBeat(flowTimelineRef.current.anchorBeat);
+      }
+      updateFlowPhase('armed');
+      pianoSynth.stopAll();
+      applyFeedback({
+        text: 'Tempo Flow paused · Play the next highlighted note to continue.',
+        tone: 'neutral',
+      });
+      return;
     }
-    applyFeedback(resolveFlowToggleFeedback({ currentPhase, nextPhase }));
-    updateFlowPhase(nextPhase);
+
+    updateFlowPhase('armed');
   }, [
     completedSummaryExists,
     practiceMode,
-    piece.timeSignature,
-    piece.totalBeats,
-    activeLoopRange,
     sessionStatusRef,
     resetSessionRef,
-    attemptsRef,
     currentBeatRef,
+    setCurrentBeat,
     updateFlowPhase,
     applyFeedback,
   ]);
+
+  isDemoPlayingRef.current = isDemoPlaying;
 
   const toggleDemoPlayback = useCallback(() => {
     pianoSynth.unlock();
     countInTokenRef.current += 1;
     setCountInState(null);
-    updateFlowPhase(
-      transitionFlowPhase(flowPhaseRef.current, 'START_DEMO', {
-        countInMode: flowCountInModeRef.current,
-        startOnFirstCorrectNote: flowStartOnFirstNoteRef.current,
-        hasPausedProgress: hasFlowSessionProgress({
-          timeSignature: piece.timeSignature,
-          totalBeats: piece.totalBeats,
-          activeLoopRange,
-          attemptsCount: attemptsRef.current.length,
-          beat: currentBeatRef.current,
-        }),
-      })
-    );
-    setIsDemoPlaying((v) => !v);
+    const next = !isDemoPlayingRef.current;
+    isDemoPlayingRef.current = next;
+    if (next) {
+      if (flowPhaseRef.current === 'running' && flowTimelineRef.current.running) {
+        const nowMs = typeof performance !== 'undefined' ? performance.now() : 0;
+        flowTimelineRef.current = pauseTimeline(flowTimelineRef.current, nowMs);
+        currentBeatRef.current = flowTimelineRef.current.anchorBeat;
+        setCurrentBeat(flowTimelineRef.current.anchorBeat);
+      }
+      savedFlowBeatRef.current = currentBeatRef.current;
+      updateFlowPhase('stopped');
+    } else {
+      const restoreBeat = savedFlowBeatRef.current;
+      savedFlowBeatRef.current = null;
+      if (restoreBeat !== null) {
+        currentBeatRef.current = restoreBeat;
+        setCurrentBeat(restoreBeat);
+      }
+      if (practiceMode === 'flow' && canAcceptAttempt(sessionStatusRef.current)) {
+        updateFlowPhase('armed');
+      }
+    }
+    setIsDemoPlaying(next);
   }, [
-    piece.timeSignature,
-    piece.totalBeats,
-    activeLoopRange,
-    attemptsRef,
+    practiceMode,
+    sessionStatusRef,
     currentBeatRef,
+    setCurrentBeat,
     updateFlowPhase,
   ]);
 
