@@ -17,6 +17,7 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm run lint
+      - run: npm run cap:sync
       - run: npm run test:unit
       - run: npm run test:build
 
@@ -44,10 +45,17 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
+      - name: Accept Android SDK licenses and ensure API 36
+        run: |
+          if [ -n "${ANDROID_HOME:-}" ] && [ -x "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" ]; then
+            yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0" > /dev/null
+          fi
       - run: npm ci
       - run: npm run cap:sync
-      - run: chmod +x android/gradlew && ./android/gradlew -p android assembleDebug
+      - run: chmod +x android/gradlew && ./android/gradlew -p android assembleDebug --no-daemon
       - uses: actions/upload-artifact@v4
         with:
           name: clave-android-debug-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
